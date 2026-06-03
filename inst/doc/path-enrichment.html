@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+
+<html>
+
+<head>
+
+<meta charset="utf-8" />
+<meta name="generator" content="pandoc" />
+<meta http-equiv="X-UA-Compatible" content="IE=EDGE" />
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<title>Pathway Enrichment Analysis</title>
+
+<script>// Pandoc 2.9 adds attributes on both header and div. We remove the former (to
+// be compatible with the behavior of Pandoc < 2.8).
+document.addEventListener('DOMContentLoaded', function(e) {
+  var hs = document.querySelectorAll("div.section[class*='level'] > :first-child");
+  var i, h, a;
+  for (i = 0; i < hs.length; i++) {
+    h = hs[i];
+    if (!/^h[1-6]$/i.test(h.tagName)) continue;  // it should be a header h1-h6
+    a = h.attributes;
+    while (a.length > 0) h.removeAttribute(a[0].name);
+  }
+});
+</script>
+
+<style type="text/css">
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+</style>
+
+
+
+<style type="text/css">
+code {
+white-space: pre;
+}
+.sourceCode {
+overflow: visible;
+}
+</style>
+<style type="text/css" data-origin="pandoc">
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+div.sourceCode
+{ }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #007020; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #60a0b0; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.ex { } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #007020; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #19177c; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+</style>
+<script>
+// apply pandoc div.sourceCode style to pre.sourceCode instead
+(function() {
+  var sheets = document.styleSheets;
+  for (var i = 0; i < sheets.length; i++) {
+    if (sheets[i].ownerNode.dataset["origin"] !== "pandoc") continue;
+    try { var rules = sheets[i].cssRules; } catch (e) { continue; }
+    var j = 0;
+    while (j < rules.length) {
+      var rule = rules[j];
+      // check if there is a div.sourceCode rule
+      if (rule.type !== rule.STYLE_RULE || rule.selectorText !== "div.sourceCode") {
+        j++;
+        continue;
+      }
+      var style = rule.style.cssText;
+      // check if color or background-color is set
+      if (rule.style.color === '' && rule.style.backgroundColor === '') {
+        j++;
+        continue;
+      }
+      // replace div.sourceCode by a pre.sourceCode rule
+      sheets[i].deleteRule(j);
+      sheets[i].insertRule('pre.sourceCode{' + style + '}', j);
+    }
+  }
+})();
+</script>
+
+
+
+
+<style type="text/css">body {
+background-color: #fff;
+margin: 1em auto;
+max-width: 700px;
+overflow: visible;
+padding-left: 2em;
+padding-right: 2em;
+font-family: "Open Sans", "Helvetica Neue", Helvetica, Arial, sans-serif;
+font-size: 14px;
+line-height: 1.35;
+}
+#TOC {
+clear: both;
+margin: 0 0 10px 10px;
+padding: 4px;
+width: 400px;
+border: 1px solid #CCCCCC;
+border-radius: 5px;
+background-color: #f6f6f6;
+font-size: 13px;
+line-height: 1.3;
+}
+#TOC .toctitle {
+font-weight: bold;
+font-size: 15px;
+margin-left: 5px;
+}
+#TOC ul {
+padding-left: 40px;
+margin-left: -1.5em;
+margin-top: 5px;
+margin-bottom: 5px;
+}
+#TOC ul ul {
+margin-left: -2em;
+}
+#TOC li {
+line-height: 16px;
+}
+table {
+margin: 1em auto;
+border-width: 1px;
+border-color: #DDDDDD;
+border-style: outset;
+border-collapse: collapse;
+}
+table th {
+border-width: 2px;
+padding: 5px;
+border-style: inset;
+}
+table td {
+border-width: 1px;
+border-style: inset;
+line-height: 18px;
+padding: 5px 5px;
+}
+table, table th, table td {
+border-left-style: none;
+border-right-style: none;
+}
+table thead, table tr.even {
+background-color: #f7f7f7;
+}
+p {
+margin: 0.5em 0;
+}
+blockquote {
+background-color: #f6f6f6;
+padding: 0.25em 0.75em;
+}
+hr {
+border-style: solid;
+border: none;
+border-top: 1px solid #777;
+margin: 28px 0;
+}
+dl {
+margin-left: 0;
+}
+dl dd {
+margin-bottom: 13px;
+margin-left: 13px;
+}
+dl dt {
+font-weight: bold;
+}
+ul {
+margin-top: 0;
+}
+ul li {
+list-style: circle outside;
+}
+ul ul {
+margin-bottom: 0;
+}
+pre, code {
+background-color: #f7f7f7;
+border-radius: 3px;
+color: #333;
+white-space: pre-wrap; 
+}
+pre {
+border-radius: 3px;
+margin: 5px 0px 10px 0px;
+padding: 10px;
+}
+pre:not([class]) {
+background-color: #f7f7f7;
+}
+code {
+font-family: Consolas, Monaco, 'Courier New', monospace;
+font-size: 85%;
+}
+p > code, li > code {
+padding: 2px 0px;
+}
+div.figure {
+text-align: center;
+}
+img {
+background-color: #FFFFFF;
+padding: 2px;
+border: 1px solid #DDDDDD;
+border-radius: 3px;
+border: 1px solid #CCCCCC;
+margin: 0 5px;
+}
+h1 {
+margin-top: 0;
+font-size: 35px;
+line-height: 40px;
+}
+h2 {
+border-bottom: 4px solid #f7f7f7;
+padding-top: 10px;
+padding-bottom: 2px;
+font-size: 145%;
+}
+h3 {
+border-bottom: 2px solid #f7f7f7;
+padding-top: 10px;
+font-size: 120%;
+}
+h4 {
+border-bottom: 1px solid #f7f7f7;
+margin-left: 8px;
+font-size: 105%;
+}
+h5, h6 {
+border-bottom: 1px solid #ccc;
+font-size: 105%;
+}
+a {
+color: #0033dd;
+text-decoration: none;
+}
+a:hover {
+color: #6666ff; }
+a:visited {
+color: #800080; }
+a:visited:hover {
+color: #BB00BB; }
+a[href^="http:"] {
+text-decoration: underline; }
+a[href^="https:"] {
+text-decoration: underline; }
+
+code > span.kw { color: #555; font-weight: bold; } 
+code > span.dt { color: #902000; } 
+code > span.dv { color: #40a070; } 
+code > span.bn { color: #d14; } 
+code > span.fl { color: #d14; } 
+code > span.ch { color: #d14; } 
+code > span.st { color: #d14; } 
+code > span.co { color: #888888; font-style: italic; } 
+code > span.ot { color: #007020; } 
+code > span.al { color: #ff0000; font-weight: bold; } 
+code > span.fu { color: #900; font-weight: bold; } 
+code > span.er { color: #a61717; background-color: #e3d2d2; } 
+</style>
+
+
+
+
+</head>
+
+<body>
+
+
+
+
+<h1 class="title toc-ignore">Pathway Enrichment Analysis</h1>
+
+
+
+<div id="introduction" class="section level2">
+<h2>Introduction</h2>
+<p>Pathway enrichment analysis is a vital step in understanding the
+biological relevance of differential expression results. By mapping
+significant genes to known functional categories, researchers can gain
+insights into the cellular processes and pathways affected by their
+experimental conditions.</p>
+<p>In this vignette, we will explore how to perform pathway enrichment
+analysis using the <code>pathdb</code> package in conjunction with the
+popular <code>clusterProfiler</code> package. We will utilize a sample
+dataset, <code>hypoxia_deseq</code>, which contains differential
+expression results comparing treatment under hypoxic conditions.</p>
+<p>First, let’s load the required packages and the example dataset.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">library</span>(pathdb)</span>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="fu">library</span>(clusterProfiler)</span>
+<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">library</span>(dplyr)</span>
+<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a></span>
+<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="co"># Preview the first few rows</span></span>
+<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="fu">head</span>(hypoxia_deseq)</span>
+<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a><span class="co">#&gt;                  baseMean log2FoldChange      lfcSE      stat       pvalue</span></span>
+<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a><span class="co">#&gt; ENSG00000115461 217266.41      1.2667573 0.03538649 35.797765 2.147664e-59</span></span>
+<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a><span class="co">#&gt; ENSG00000108821 410517.90      0.2956573 0.04207132  7.027526 1.000000e+00</span></span>
+<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a><span class="co">#&gt; ENSG00000115414 412185.25     -0.5504696 0.08780420 -6.269285 9.479136e-01</span></span>
+<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a><span class="co">#&gt; ENSG00000164692 242139.02      0.1798710 0.04243381  4.238860 1.000000e+00</span></span>
+<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a><span class="co">#&gt; ENSG00000198804 179101.72      0.2049904 0.03395349  6.037389 1.000000e+00</span></span>
+<span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a><span class="co">#&gt; ENSG00000168542  66677.09      1.4032737 0.03982160 35.239011 1.969715e-71</span></span>
+<span id="cb1-14"><a href="#cb1-14" tabindex="-1"></a><span class="co">#&gt;                         padj</span></span>
+<span id="cb1-15"><a href="#cb1-15" tabindex="-1"></a><span class="co">#&gt; ENSG00000115461 1.831612e-57</span></span>
+<span id="cb1-16"><a href="#cb1-16" tabindex="-1"></a><span class="co">#&gt; ENSG00000108821 1.000000e+00</span></span>
+<span id="cb1-17"><a href="#cb1-17" tabindex="-1"></a><span class="co">#&gt; ENSG00000115414 1.000000e+00</span></span>
+<span id="cb1-18"><a href="#cb1-18" tabindex="-1"></a><span class="co">#&gt; ENSG00000164692 1.000000e+00</span></span>
+<span id="cb1-19"><a href="#cb1-19" tabindex="-1"></a><span class="co">#&gt; ENSG00000198804 1.000000e+00</span></span>
+<span id="cb1-20"><a href="#cb1-20" tabindex="-1"></a><span class="co">#&gt; ENSG00000168542 2.451674e-69</span></span></code></pre></div>
+</div>
+<div id="identifying-differentially-expressed-genes-degs" class="section level2">
+<h2>Identifying Differentially Expressed Genes (DEGs)</h2>
+<p>Before performing pathway enrichment, we need to classify our genes
+based on their expression changes. We typically label genes as “UP”
+regulated, “DOWN” regulated, or “NO” significant change based on their
+fold change (<code>log2FoldChange</code>) and adjusted p-value
+(<code>padj</code>).</p>
+<p>We apply a strict threshold to identify significant genes, such as an
+adjusted p-value of less than 0.05.</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="co"># Define up- and down- regulation based on LFC and padj</span></span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>df <span class="ot">&lt;-</span> hypoxia_deseq <span class="sc">|&gt;</span></span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>  <span class="fu">as.data.frame</span>() <span class="sc">|&gt;</span></span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">diffexp =</span> <span class="fu">case_when</span>(</span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a>    log2FoldChange <span class="sc">&gt;</span> <span class="dv">0</span> <span class="sc">&amp;</span> padj <span class="sc">&lt;</span> <span class="fl">0.05</span> <span class="sc">~</span> <span class="st">&quot;UP&quot;</span>,</span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a>    log2FoldChange <span class="sc">&lt;</span> <span class="dv">0</span> <span class="sc">&amp;</span> padj <span class="sc">&lt;</span> <span class="fl">0.05</span> <span class="sc">~</span> <span class="st">&quot;DOWN&quot;</span>,</span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>    <span class="cn">TRUE</span> <span class="sc">~</span> <span class="st">&quot;NO&quot;</span> <span class="co"># using TRUE as catch-all for padj &gt;= 0.1 or NA</span></span>
+<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a>  ))</span>
+<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a></span>
+<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a><span class="co"># Filter out non-significant or missing adjusted p-value genes</span></span>
+<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a>df <span class="ot">&lt;-</span> df[df<span class="sc">$</span>diffexp <span class="sc">!=</span> <span class="st">&quot;NO&quot;</span> <span class="sc">&amp;</span> <span class="sc">!</span><span class="fu">is.na</span>(df<span class="sc">$</span>diffexp), ]</span></code></pre></div>
+<p>Next, to ensure our gene IDs match the standard format expected by
+the <code>pathdb</code> database, we can use the
+<code>convert_id()</code> function. Here our species of interest is
+human (Species ID: 96).</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="co"># Convert ids to Ensembl format to ensure compatibility</span></span>
+<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>df <span class="ot">&lt;-</span> <span class="fu">convert_id</span>(</span>
+<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>  <span class="at">genes =</span> <span class="fu">rownames</span>(df),</span>
+<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>  <span class="at">data =</span> df,</span>
+<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a>  <span class="at">species_id =</span> <span class="dv">96</span></span>
+<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>)</span></code></pre></div>
+<p>To facilitate enrichment analysis on both up- and down-regulated
+genes separately, we split our data frame into a list.</p>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="co"># Split into up or down groups in a list</span></span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>deg_results_list <span class="ot">&lt;-</span> <span class="fu">split</span>(df, df<span class="sc">$</span>diffexp)</span></code></pre></div>
+</div>
+<div id="preparing-the-term2gene-mapping" class="section level2">
+<h2>Preparing the TERM2GENE Mapping</h2>
+<p>The <code>clusterProfiler</code> function <code>enricher</code>
+requires background annotation data that maps pathway categories (TERMs)
+to gene IDs (GENEs). With the <code>pathdb</code> package, fetching this
+information is streamlined using the <code>T2G_prep()</code>
+function.</p>
+<p>We will extract the KEGG pathways mapping for all the genes in our
+original <code>hypoxia_deseq</code> dataset, which acts as our
+background universe. This feature of <code>pathdb</code> is especially
+versatile, as one can use a vector of pathway database names,
+e.g. <code>c(&quot;KEGG&quot;, &quot;GOBP&quot;, &quot;GOCC&quot;)</code>. In this way, we can check
+databases in one function call, rather than pulling from KEGG, GO, and
+other databases separately.</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>bg_genes <span class="ot">&lt;-</span> <span class="fu">T2G_prep</span>(</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>  <span class="at">species_id =</span> <span class="dv">96</span>,</span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>  <span class="at">category =</span> <span class="fu">c</span>(<span class="st">&quot;KEGG&quot;</span>),</span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>  <span class="at">genes =</span> <span class="fu">rownames</span>(hypoxia_deseq)</span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>)</span></code></pre></div>
+</div>
+<div id="over-representation-analysis-ora" class="section level2">
+<h2>Over-Representation Analysis (ORA)</h2>
+<p>With our gene lists and background annotation ready, we can perform
+an Over-Representation Analysis (ORA). ORA determines whether known
+pathways (biological functions or processes) are over-represented
+(enriched) in an experimentally-derived gene list, such as our lists of
+up- and down-regulated genes.</p>
+<p>We apply the <code>enricher()</code> function to both the “UP” and
+“DOWN” gene lists. We also set some cutoffs to ensure our results are
+robust.</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>padj_cutoff <span class="ot">&lt;-</span> <span class="fl">0.1</span></span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>genecount_cutoff <span class="ot">&lt;-</span> <span class="dv">5</span></span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a></span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="co"># Apply enricher across Up/Down lists</span></span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">lapply</span>(<span class="fu">names</span>(deg_results_list), <span class="cf">function</span>(direction) {</span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a>  <span class="fu">enricher</span>(</span>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a>    <span class="at">gene =</span> <span class="fu">rownames</span>(deg_results_list[[direction]]),</span>
+<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a>    <span class="at">pvalueCutoff =</span> <span class="fl">0.05</span>,</span>
+<span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a>    <span class="at">TERM2GENE =</span> bg_genes</span>
+<span id="cb6-10"><a href="#cb6-10" tabindex="-1"></a>  )</span>
+<span id="cb6-11"><a href="#cb6-11" tabindex="-1"></a>})</span>
+<span id="cb6-12"><a href="#cb6-12" tabindex="-1"></a></span>
+<span id="cb6-13"><a href="#cb6-13" tabindex="-1"></a><span class="co"># Name the lists according to regulation</span></span>
+<span id="cb6-14"><a href="#cb6-14" tabindex="-1"></a><span class="fu">names</span>(res) <span class="ot">&lt;-</span> <span class="fu">names</span>(deg_results_list)</span></code></pre></div>
+<p>After performing enrichment, we can format and filter our results.
+It’s often helpful to combine the “UP” and “DOWN” results into a single
+data frame and transform the p-values for easier visualization.</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="co"># Bind results by row</span></span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>res_df <span class="ot">&lt;-</span> <span class="fu">lapply</span>(<span class="fu">names</span>(res), <span class="cf">function</span>(x) {</span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>  res_chunk <span class="ot">&lt;-</span> res[[x]]<span class="sc">@</span>result</span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>  res_chunk<span class="sc">$</span>diffexp <span class="ot">&lt;-</span> x <span class="co"># Keep track of the regulation direction</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>  <span class="fu">return</span>(res_chunk)</span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a>})</span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a>res_df <span class="ot">&lt;-</span> <span class="fu">do.call</span>(rbind, res_df)</span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a></span>
+<span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a><span class="co"># Filter rows that meet our significance and count standards</span></span>
+<span id="cb7-10"><a href="#cb7-10" tabindex="-1"></a>target_pws <span class="ot">&lt;-</span> res_df<span class="sc">$</span>p.adjust <span class="sc">&lt;</span> padj_cutoff <span class="sc">&amp;</span> res_df<span class="sc">$</span>Count <span class="sc">&gt;</span> genecount_cutoff</span>
+<span id="cb7-11"><a href="#cb7-11" tabindex="-1"></a></span>
+<span id="cb7-12"><a href="#cb7-12" tabindex="-1"></a><span class="co"># Filter and select top terms</span></span>
+<span id="cb7-13"><a href="#cb7-13" tabindex="-1"></a>res_sig <span class="ot">&lt;-</span> res_df[target_pws, ] <span class="sc">|&gt;</span></span>
+<span id="cb7-14"><a href="#cb7-14" tabindex="-1"></a>  <span class="fu">arrange</span>(p.adjust) <span class="sc">|&gt;</span></span>
+<span id="cb7-15"><a href="#cb7-15" tabindex="-1"></a>  <span class="fu">group_by</span>(diffexp) <span class="sc">|&gt;</span></span>
+<span id="cb7-16"><a href="#cb7-16" tabindex="-1"></a>  <span class="fu">slice_head</span>(<span class="at">n =</span> <span class="dv">20</span>) <span class="sc">|&gt;</span> <span class="co"># get up to 20 top pathways per direction</span></span>
+<span id="cb7-17"><a href="#cb7-17" tabindex="-1"></a>  <span class="fu">ungroup</span>()</span>
+<span id="cb7-18"><a href="#cb7-18" tabindex="-1"></a></span>
+<span id="cb7-19"><a href="#cb7-19" tabindex="-1"></a><span class="co"># View enriched pathways for UP-regulated genes</span></span>
+<span id="cb7-20"><a href="#cb7-20" tabindex="-1"></a>res_up <span class="ot">&lt;-</span> res_sig <span class="sc">|&gt;</span> <span class="fu">filter</span>(diffexp <span class="sc">==</span> <span class="st">&quot;UP&quot;</span>)</span>
+<span id="cb7-21"><a href="#cb7-21" tabindex="-1"></a><span class="fu">head</span>(res_up[, <span class="fu">c</span>(<span class="st">&quot;GeneRatio&quot;</span>, <span class="st">&quot;FoldEnrichment&quot;</span>, <span class="st">&quot;p.adjust&quot;</span>)])</span>
+<span id="cb7-22"><a href="#cb7-22" tabindex="-1"></a><span class="co">#&gt; # A tibble: 6 × 3</span></span>
+<span id="cb7-23"><a href="#cb7-23" tabindex="-1"></a><span class="co">#&gt;   GeneRatio FoldEnrichment      p.adjust</span></span>
+<span id="cb7-24"><a href="#cb7-24" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt;              &lt;dbl&gt;         &lt;dbl&gt;</span></span>
+<span id="cb7-25"><a href="#cb7-25" tabindex="-1"></a><span class="co">#&gt; 1 34/362              3.74 0.00000000177</span></span>
+<span id="cb7-26"><a href="#cb7-26" tabindex="-1"></a><span class="co">#&gt; 2 16/362              4.53 0.0000232    </span></span>
+<span id="cb7-27"><a href="#cb7-27" tabindex="-1"></a><span class="co">#&gt; 3 54/362              1.98 0.0000485    </span></span>
+<span id="cb7-28"><a href="#cb7-28" tabindex="-1"></a><span class="co">#&gt; 4 37/362              2.14 0.000418     </span></span>
+<span id="cb7-29"><a href="#cb7-29" tabindex="-1"></a><span class="co">#&gt; 5 11/362              4.38 0.00121      </span></span>
+<span id="cb7-30"><a href="#cb7-30" tabindex="-1"></a><span class="co">#&gt; 6 18/362              2.82 0.00207</span></span>
+<span id="cb7-31"><a href="#cb7-31" tabindex="-1"></a><span class="co"># View enriched pathways for DOWN-regulated genes</span></span>
+<span id="cb7-32"><a href="#cb7-32" tabindex="-1"></a>res_down <span class="ot">&lt;-</span> res_sig <span class="sc">|&gt;</span> <span class="fu">filter</span>(diffexp <span class="sc">==</span> <span class="st">&quot;DOWN&quot;</span>)</span>
+<span id="cb7-33"><a href="#cb7-33" tabindex="-1"></a><span class="fu">head</span>(res_up[, <span class="fu">c</span>(<span class="st">&quot;GeneRatio&quot;</span>, <span class="st">&quot;FoldEnrichment&quot;</span>, <span class="st">&quot;p.adjust&quot;</span>)])</span>
+<span id="cb7-34"><a href="#cb7-34" tabindex="-1"></a><span class="co">#&gt; # A tibble: 6 × 3</span></span>
+<span id="cb7-35"><a href="#cb7-35" tabindex="-1"></a><span class="co">#&gt;   GeneRatio FoldEnrichment      p.adjust</span></span>
+<span id="cb7-36"><a href="#cb7-36" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt;              &lt;dbl&gt;         &lt;dbl&gt;</span></span>
+<span id="cb7-37"><a href="#cb7-37" tabindex="-1"></a><span class="co">#&gt; 1 34/362              3.74 0.00000000177</span></span>
+<span id="cb7-38"><a href="#cb7-38" tabindex="-1"></a><span class="co">#&gt; 2 16/362              4.53 0.0000232    </span></span>
+<span id="cb7-39"><a href="#cb7-39" tabindex="-1"></a><span class="co">#&gt; 3 54/362              1.98 0.0000485    </span></span>
+<span id="cb7-40"><a href="#cb7-40" tabindex="-1"></a><span class="co">#&gt; 4 37/362              2.14 0.000418     </span></span>
+<span id="cb7-41"><a href="#cb7-41" tabindex="-1"></a><span class="co">#&gt; 5 11/362              4.38 0.00121      </span></span>
+<span id="cb7-42"><a href="#cb7-42" tabindex="-1"></a><span class="co">#&gt; 6 18/362              2.82 0.00207</span></span></code></pre></div>
+</div>
+<div id="gene-set-enrichment-analysis-gsea" class="section level2">
+<h2>Gene Set Enrichment Analysis (GSEA)</h2>
+<p>Unlike ORA, which primarily relies on an artificial threshold to
+define a “significant” gene list, Gene Set Enrichment Analysis (GSEA)
+uses all the genes from your experiment. It determines whether members
+of a pathway tend to occur toward the top (or bottom) of a ranked gene
+list.</p>
+<p>To perform GSEA, we must rank all valid genes. One typical approach
+is to calculate a metric based on the fold change and the significance
+level. However, a simpler metric is often the
+<code>log2FoldChange</code> itself.</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="co"># Create a ranked geneList</span></span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>geneList <span class="ot">&lt;-</span> <span class="fu">setNames</span>(</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>  <span class="at">object =</span> hypoxia_deseq<span class="sc">$</span>log2FoldChange,</span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a>  <span class="at">nm =</span> <span class="fu">rownames</span>(hypoxia_deseq)</span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>)</span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a></span>
+<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a><span class="co"># Order the list from highest to lowest</span></span>
+<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a>geneList <span class="ot">&lt;-</span> <span class="fu">sort</span>(geneList, <span class="at">decreasing =</span> <span class="cn">TRUE</span>)</span></code></pre></div>
+<p>With the ranked <code>geneList</code>, we can run the
+<code>GSEA()</code> function from clusterProfiler. We will utilize the
+same background mapping (<code>bg_genes</code>) downloaded earlier.</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="co"># Execute GSEA</span></span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>gsea <span class="ot">&lt;-</span> <span class="fu">GSEA</span>(</span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a>  <span class="at">geneList =</span> geneList,</span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>  <span class="at">TERM2GENE =</span> bg_genes,</span>
+<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a>  <span class="at">pvalueCutoff =</span> <span class="fl">0.05</span>,</span>
+<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a>  <span class="at">maxGSSize =</span> <span class="dv">2000</span></span>
+<span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a>)</span>
+<span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a><span class="co">#&gt; using &#39;fgsea&#39; for GSEA analysis, please cite Korotkevich et al (2019).</span></span>
+<span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a><span class="co">#&gt; preparing geneSet collections...</span></span>
+<span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a><span class="co">#&gt; GSEA analysis...</span></span>
+<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt; leading edge analysis...</span></span>
+<span id="cb9-12"><a href="#cb9-12" tabindex="-1"></a><span class="co">#&gt; done...</span></span>
+<span id="cb9-13"><a href="#cb9-13" tabindex="-1"></a></span>
+<span id="cb9-14"><a href="#cb9-14" tabindex="-1"></a><span class="co"># Extract and filter top results</span></span>
+<span id="cb9-15"><a href="#cb9-15" tabindex="-1"></a>gsea_res <span class="ot">&lt;-</span> gsea<span class="sc">@</span>result <span class="sc">|&gt;</span></span>
+<span id="cb9-16"><a href="#cb9-16" tabindex="-1"></a>  <span class="fu">arrange</span>(p.adjust) <span class="sc">|&gt;</span></span>
+<span id="cb9-17"><a href="#cb9-17" tabindex="-1"></a>  <span class="fu">slice</span>(<span class="dv">1</span><span class="sc">:</span><span class="dv">20</span>)</span>
+<span id="cb9-18"><a href="#cb9-18" tabindex="-1"></a></span>
+<span id="cb9-19"><a href="#cb9-19" tabindex="-1"></a><span class="fu">head</span>(gsea_res[, <span class="fu">c</span>(<span class="st">&quot;setSize&quot;</span>, <span class="st">&quot;enrichmentScore&quot;</span>, <span class="st">&quot;NES&quot;</span>, <span class="st">&quot;p.adjust&quot;</span>)])</span>
+<span id="cb9-20"><a href="#cb9-20" tabindex="-1"></a><span class="co">#&gt;                                                      setSize enrichmentScore</span></span>
+<span id="cb9-21"><a href="#cb9-21" tabindex="-1"></a><span class="co">#&gt; Path:hsa04110 Cell cycle                                 145      -0.6367113</span></span>
+<span id="cb9-22"><a href="#cb9-22" tabindex="-1"></a><span class="co">#&gt; Path:hsa04060 Cytokine-cytokine receptor interaction     134       0.5991773</span></span>
+<span id="cb9-23"><a href="#cb9-23" tabindex="-1"></a><span class="co">#&gt; Path:hsa04657 IL-17 signaling pathway                     67       0.6490941</span></span>
+<span id="cb9-24"><a href="#cb9-24" tabindex="-1"></a><span class="co">#&gt; Path:hsa04640 Hematopoietic cell lineage                  37       0.7350454</span></span>
+<span id="cb9-25"><a href="#cb9-25" tabindex="-1"></a><span class="co">#&gt; Path:hsa05323 Rheumatoid arthritis                        52       0.6672849</span></span>
+<span id="cb9-26"><a href="#cb9-26" tabindex="-1"></a><span class="co">#&gt; Path:hsa03030 DNA replication                             33      -0.7249150</span></span>
+<span id="cb9-27"><a href="#cb9-27" tabindex="-1"></a><span class="co">#&gt;                                                            NES     p.adjust</span></span>
+<span id="cb9-28"><a href="#cb9-28" tabindex="-1"></a><span class="co">#&gt; Path:hsa04110 Cell cycle                             -2.450834 1.665000e-08</span></span>
+<span id="cb9-29"><a href="#cb9-29" tabindex="-1"></a><span class="co">#&gt; Path:hsa04060 Cytokine-cytokine receptor interaction  2.306729 1.665000e-08</span></span>
+<span id="cb9-30"><a href="#cb9-30" tabindex="-1"></a><span class="co">#&gt; Path:hsa04657 IL-17 signaling pathway                 2.221356 6.308907e-06</span></span>
+<span id="cb9-31"><a href="#cb9-31" tabindex="-1"></a><span class="co">#&gt; Path:hsa04640 Hematopoietic cell lineage              2.228224 6.125266e-05</span></span>
+<span id="cb9-32"><a href="#cb9-32" tabindex="-1"></a><span class="co">#&gt; Path:hsa05323 Rheumatoid arthritis                    2.220537 6.661969e-05</span></span>
+<span id="cb9-33"><a href="#cb9-33" tabindex="-1"></a><span class="co">#&gt; Path:hsa03030 DNA replication                        -2.186256 1.393750e-04</span></span></code></pre></div>
+<p>By leveraging both ORA and GSEA, we can obtain complementary
+perspectives on the functional changes induced by our experimental
+conditions. The <code>pathdb</code> functions help seamlessly bridge
+basic count/results data with advanced pathway analysis libraries.</p>
+</div>
+
+
+
+<!-- code folding -->
+
+
+<!-- dynamically load mathjax for compatibility with self-contained -->
+<script>
+  (function () {
+    var script = document.createElement("script");
+    script.type = "text/javascript";
+    script.src  = "https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML";
+    document.getElementsByTagName("head")[0].appendChild(script);
+  })();
+</script>
+
+</body>
+</html>

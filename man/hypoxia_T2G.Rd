@@ -3,19 +3,34 @@
 \docType{data}
 \name{hypoxia_T2G}
 \alias{hypoxia_T2G}
-\title{Example KEGG Pathway Mapping for Hypoxia}
+\title{Example Data: KEGG Gene Sets for the Hypoxia Genes}
 \format{
-A data frame with 2 columns:
+A data frame with 24,314 rows (one per gene and pathway; 367
+pathways) and 2 columns:
 \describe{
-\item{description}{Pathway ID or description}
-\item{gene}{Ensembl Gene ID}
+\item{description}{Pathway name, with its KEGG ID.}
+\item{gene}{Ensembl gene ID.}
 }
 }
 \usage{
 hypoxia_T2G
 }
 \description{
-An example TERM2GENE mapping tailored for the \code{hypox_deseq} dataset,
-demonstrating the \code{T2G_prep} function's output.
+KEGG gene sets in the TERM2GENE format of clusterProfiler, for the genes
+of \link{hypoxia_deseq}: the result of
+\code{T2G_prep("hsapiens_gene_ensembl", "KEGG", genes = rownames(hypoxia_deseq))}
+with database release data115. In pathdb 0.1.0 it was made with release
+data113 and had 25,291 rows.
 }
+\examples{
+head(hypoxia_T2G)
+}
+\seealso{
+Other example data:
+\code{\link{arabidopsis_genes}},
+\code{\link{hypoxia_GOBP}},
+\code{\link{hypoxia_deseq}},
+\code{\link{hypoxia_reads}}
+}
+\concept{example data}
 \keyword{datasets}

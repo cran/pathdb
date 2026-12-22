@@ -4,43 +4,62 @@
 \alias{get_genes}
 \title{Get Gene Information}
 \usage{
-get_genes(species_id, genes = NULL)
+get_genes(org_dataset = NULL, genes = NULL, species_id = NULL)
 }
 \arguments{
-\item{species_id}{Numeric. The ID of the desired species.}
+\item{org_dataset}{Character. Dataset name of the species from
+\code{\link[=search_species]{search_species()}}, e.g. \code{"hsapiens_gene_ensembl"} (Human).}
 
-\item{genes}{A vector or list of gene identifiers to filter by.
-If \code{NULL}, returns the full gene table.}
+\item{genes}{Character vector of gene IDs of any type supported by
+\code{\link[=convert_id]{convert_id()}}. If \code{NULL} (default), all genes are returned.}
+
+\item{species_id}{Deprecated. Species ID of pathdb 0.1.0, e.g. \code{96} for
+Human; use \code{org_dataset} instead (see "Species IDs" in
+\link{pathdb-deprecated}).}
 }
 \value{
-A data frame containing gene information (from the \code{geneInfo} table).
-If \code{genes} are provided, the result is filtered to match the converted Ensembl IDs.
+A data frame from the \code{geneInfo} table, one row per gene. With
+\code{genes}, only the genes found are returned, in input order, and the
+input ID is added as the first column, \code{input_id}. Some columns are
+empty for some species:
+\describe{
+\item{ensembl_gene_id}{Ensembl gene ID, or the gene ID of the source
+database.}
+\item{symbol, entrezgene_id}{Gene symbol and Entrez gene ID.}
+\item{description}{Gene name.}
+\item{gene_biotype}{Gene type, e.g. protein_coding or lncRNA.}
+\item{chromosome_name, band, start_position}{Location.}
+\item{genomeSpan, transcript_count, transcript_length, cds_length,
+FiveUTR, ThreeUTR, nExons}{Gene structure.}
+\item{percentage_gc_content}{GC content in percent.}
+}
 }
 \description{
-Retrieves gene information (e.g., Ensembl IDs, positions) for a specific
-species, optionally filtered by a list of user-provided gene identifiers
-after converting to Ensembl IDs.
+Gives information on the genes of a species: all genes, or the genes in
+a list of IDs of any type.
 }
 \examples{
 \dontshow{if (interactive() && curl::has_internet()) withAutoprint(\{ # examplesIf}
-# CAUTION: The human database is very large, running these examples require
-# the download of the human database.
+# Dataset name of Human, from search_species("Human")
+org_dataset <- "hsapiens_gene_ensembl"
 
-# We have gene IDs that are not commonly recognized
+# The example data hypoxia_reads has gene symbols as row names
 head(rownames(hypoxia_reads))
 
-# Retrieve gene information for genes in our sample
-# Converts to Ensembl IDs first
-genes <- get_genes(species_id = 96,
+# Information on these genes. Any ID type works, because the IDs are
+# matched to Ensembl IDs first (see convert_id()). Column input_id shows
+# the ID you gave.
+genes <- get_genes(org_dataset = org_dataset,
                    genes = rownames(hypoxia_reads))
-
 head(genes)
 
-# Retrieve all genes for desired species
-all_genes <- get_genes(species_id = 96)
+# Information on all genes of Human
+all_genes <- get_genes(org_dataset = org_dataset)
 head(all_genes)
-
-# This is the same as running get_table(96, "geneInfo")
-all(get_genes(96) == get_table(96, "geneInfo"), na.rm = TRUE)
 \dontshow{\}) # examplesIf}
 }
+\seealso{
+Other genes and IDs:
+\code{\link[=convert_id]{convert_id()}}
+}
+\concept{genes and IDs}

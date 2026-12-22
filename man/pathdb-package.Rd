@@ -6,9 +6,102 @@
 \alias{pathdb-package}
 \title{pathdb: Comprehensive Database for Pathway Enrichment Analysis}
 \description{
-\if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
+pathdb gives R access to the bioinformatics database of the iDEP and
+ShinyGO web applications: gene annotations, gene ID conversion, and
+pathway gene sets. The database of a species is downloaded the first
+time it is used.
 
-Provides access to large-scale genomics data from the South Dakota State University's bioinformatics database, a unified platform for pathway analysis of over 13,000 organisms. It includes various gene mappings, gene characteristics, and pathway mapping data from KEGG, GOBP, GOCC, and many more pathway databases. Also provides various helper functions for processing RNA-Seq data for differential expression analysis and pathway enrichment analysis, occasionally sourced from code from Integrated Differential Expression & Pathway analysis (iDEP), developed by Ge, S.X., Son, E.W. & Yao, R. (2018) \doi{10.1186/s12859-018-2486-6}.
+The species come from Ensembl, the National Center for Biotechnology
+Information (NCBI), the STRING database of protein-protein interactions
+(STRING-db) and other sources. The pathways come from the Kyoto
+Encyclopedia of Genes and Genomes (KEGG), Gene Ontology, Reactome and
+many other databases.
+}
+\section{Steps}{
+
+\enumerate{
+\item \strong{Find the species}: \code{\link[=search_species]{search_species()}} gives its dataset name, e.g.
+\code{"hsapiens_gene_ensembl"} for Human. The other functions use this
+name.
+\item \strong{Download the database} (optional): every function below downloads
+the database of the species the first time it needs it;
+\code{\link[=connect_database]{connect_database()}} opens it read-only for your own SQL queries, or
+downloads it in advance.
+\item \strong{Manage downloaded files}: \code{\link[=pathdb_cache]{pathdb_cache()}} lists them and
+\code{\link[=clear_cache]{clear_cache()}} deletes them.
+\item \strong{Tables}: \code{\link[=list_tables]{list_tables()}} lists the tables of a species and
+\code{\link[=get_table]{get_table()}} reads one, e.g. the table \code{source} with the origin and
+version of the pathway data.
+\item \strong{Genes}: \code{\link[=get_genes]{get_genes()}} gives the symbol, type, location and
+description of genes.
+\item \strong{Pathways}: \code{\link[=path_categories]{path_categories()}} lists the pathway categories (KEGG,
+GO, Reactome...) and \code{\link[=get_pathways]{get_pathways()}} gives the pathways and their
+genes.
+\item \strong{Make gene sets}: \code{\link[=T2G_prep]{T2G_prep()}} makes gene sets for
+clusterProfiler, for the enrichment analysis.
+\item \strong{Convert gene IDs}: \code{\link[=convert_id]{convert_id()}} converts gene IDs, e.g. the row
+names of read counts such as \code{hypoxia_reads}, to Ensembl IDs.
+\item \strong{Clean the read counts}: \code{\link[=process_data]{process_data()}} prepares the converted
+RNA-seq read counts (as in iDEP: convert the IDs first, then clean).
+\item \strong{Find differentially expressed genes}: \code{\link[=get_DEG]{get_DEG()}} compares two
+groups of samples with DESeq2; its example is the whole analysis of
+\code{hypoxia_reads}.
+}
+}
+
+\section{Example data}{
+
+\itemize{
+\item \link{hypoxia_reads}: raw RNA-seq read counts of Human cells (4 samples).
+The example of \code{\link[=get_DEG]{get_DEG()}} uses it for a complete enrichment analysis.
+\item \link{arabidopsis_genes}: a list of 20 \emph{Arabidopsis thaliana} genes, used
+in \code{vignette("path-enrichment", package = "pathdb")}.
+\item \link{hypoxia_deseq}, \link{hypoxia_GOBP} and \link{hypoxia_T2G}: the differentially
+expressed genes of \code{hypoxia_reads} (\code{\link[=get_DEG]{get_DEG()}}) and their GO
+Biological Process and KEGG gene sets (\code{\link[=T2G_prep]{T2G_prep()}}). With them the
+enrichment analysis runs without downloading a database.
+}
+
+Your own data should have the same layout.
+}
+
+\section{Database release}{
+
+pathdb uses release data115 by default. It has 15,841 species: 925 from
+Ensembl, 2,342 from NCBI, 12,535 from STRING-db and 39 from other
+sources. For the older release data113,
+run \code{options(pathdb.db_version = "data113")} at the start of the R
+session. Dataset names generally stay the same between releases, but a
+few species are added or removed; check with \code{\link[=search_species]{search_species()}} after
+changing the release. Details: "Database release" in
+\code{\link[=connect_database]{connect_database()}}.
+}
+
+\section{Code written for pathdb 0.1.0}{
+
+Species IDs (the argument \code{species_id}) and the function \code{path_filter()}
+still work but are deprecated; see \link{pathdb-deprecated}.
+\code{connect_database()} is kept and now takes a dataset name.
+}
+
+\section{Learn more}{
+
+\itemize{
+\item \code{vignette("data-access", package = "pathdb")}: species, genes, IDs and
+pathways.
+\item \code{vignette("path-enrichment", package = "pathdb")}: enrichment
+analysis.
+}
+}
+
+\references{
+Ge SX, Son EW, Yao R (2018). iDEP: an integrated web application for
+differential expression and pathway analysis of RNA-Seq data. BMC
+Bioinformatics 19:534. \doi{10.1186/s12859-018-2486-6}
+
+Ge SX, Jung D, Yao R (2020). ShinyGO: a graphical gene-set enrichment
+tool for animals and plants. Bioinformatics 36(8):2628-2629.
+\doi{10.1093/bioinformatics/btz931}
 }
 \seealso{
 Useful links:
@@ -20,7 +113,13 @@ Useful links:
 
 }
 \author{
-\strong{Maintainer}: Aidan Frederick \email{Aidan.Frederick@sdstate.edu}
+\strong{Maintainer}: Jianli Qi \email{Jianli.Qi@sdstate.edu}
+
+Authors:
+\itemize{
+  \item Jianli Qi \email{Jianli.Qi@sdstate.edu}
+  \item Aidan Frederick \email{aidan.frederick@jacks.sdstate.edu} (Creator of pathdb)
+}
 
 Other contributors:
 \itemize{
@@ -28,4 +127,3 @@ Other contributors:
 }
 
 }
-\keyword{internal}

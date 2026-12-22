@@ -2,47 +2,101 @@
 % Please edit documentation in R/connect_database.R
 \name{connect_database}
 \alias{connect_database}
-\title{Query Bioinformatics Database}
+\title{Connect to the Database of a Species}
 \usage{
-connect_database(species_id = NULL)
+connect_database(org_dataset = NULL, species_id = NULL)
 }
 \arguments{
-\item{species_id}{ID of species selected (Loads organism info data if NULL)}
+\item{org_dataset}{Character. Dataset name of the species from
+\code{\link[=search_species]{search_species()}}, e.g. \code{"hsapiens_gene_ensembl"} (Human). \code{NULL}
+(default) opens the species list (table \code{orgInfo}).}
+
+\item{species_id}{Deprecated. Species ID of pathdb 0.1.0, e.g. \code{96} for
+Human; use \code{org_dataset} instead (see "Species IDs" in
+\link{pathdb-deprecated}).}
 }
 \value{
-SQLite connection to the downloaded file
+A read-only \code{SQLiteConnection}. A message gives the path and
+size of the database file. An error is raised if the dataset is not
+found, the download fails, or the file is empty or damaged.
 }
 \description{
-Retrieves database (.db file) from the SDSU bioinformatics database,
-creates a connection via SQLite
+Opens the database of a species for your own SQL queries. The database
+is downloaded the first time, then reused. This step is optional: the
+other pathdb functions open the database themselves.
 }
+\details{
+The connection is read-only. Close it with \code{\link[DBI:dbDisconnect]{DBI::dbDisconnect()}} when
+you are done.
+}
+\section{Downloads}{
+
+\itemize{
+\item A species database is downloaded once, the first time it is used by
+any pathdb function.
+\item Files come from \url{https://bioinformatics.sdstate.edu/data/} and are
+stored in \code{tools::R_user_dir("pathdb", "cache")}, or in the folder set
+with \code{options(pathdb.cache_dir = "path/to/folder")}. \code{\link[=pathdb_cache]{pathdb_cache()}}
+lists them with their size and \code{\link[=clear_cache]{clear_cache()}} deletes them.
+\item Local iDEP users: if the environment variable \code{IDEP_DATABASE} is set
+and iDEP has installed the release there (e.g.
+\code{IDEP_DATABASE/data115/demo/orgInfo.db} exists), pathdb uses iDEP's
+database files and saves a missing species in iDEP's folder
+\code{IDEP_DATABASE/data115/db}, as iDEP itself does. Existing files are
+never changed. Otherwise pathdb uses its own folder.
+\item A file is saved under a temporary name until the download is
+complete, so an interrupted download leaves no damaged file.
+\item pathdb allows each download at least 3000 seconds; on a slower
+connection, set a higher limit, e.g. \code{options(timeout = 6000)}.
+}
+}
+
+\section{Database release}{
+
+pathdb uses release \code{"data115"} (about 15,800 species) by default. To use
+the older release \code{"data113"} (about 13,400 species), run this at the
+start of the R session, before any other pathdb function:
+
+\code{options(pathdb.db_version = "data113")}
+\itemize{
+\item Dataset names generally stay the same between releases, but a few
+species are added or removed. Check with \code{\link[=search_species]{search_species()}} after
+changing the release. Species IDs (pathdb 0.1.0) differ between
+releases; see \link{pathdb-deprecated}.
+\item Each release has its own folder: data115 uses the subfolder \code{data115}
+of the download folder, data113 the download folder itself. pathdb
+stops with an error if a folder holds another release (recorded in
+the file \code{pathdb_release.txt}).
+\item All releases are listed at \url{https://bioinformatics.sdstate.edu/data/}.
+}
+}
+
 \examples{
 \dontshow{if (interactive() && curl::has_internet()) withAutoprint(\{ # examplesIf}
-# Connect to organism information database
+# Find the dataset name of the Indian cobra
+search_species("Indian cobra")
+
+# Open its database (downloaded the first time) and query it with SQL
+conn <- connect_database("nnaja_gene_ensembl")
+DBI::dbListTables(conn)
+DBI::dbGetQuery(conn, "select symbol, chromosome_name from geneInfo limit 5;")
+DBI::dbDisconnect(conn)
+
+# The species list
 conn <- connect_database()
+DBI::dbGetQuery(conn, "select name, ensembl_dataset from orgInfo limit 5;")
+DBI::dbDisconnect(conn)
 
-# Query information using connection
-x <- DBI::dbGetQuery(
-  conn = conn,
-  statement = "select * from orgInfo;"
-  )
-head(x)
-
-# Disconnect from database file
-DBI::dbDisconnect(conn = conn)
-
-# Connect to species information database (e.g. Indian Cobra)
-conn <- connect_database(species_id = 99)
-
-# Query information using connection
-x <- DBI::dbGetQuery(
-  conn = conn,
-  statement = "select * from geneInfo;"
-  )
-head(x)
-
-# Disconnect from database file
-DBI::dbDisconnect(conn = conn)
-
+# Download a large database in advance, e.g. before working offline
+# (Human: about 1.2 GB the first time)
+DBI::dbDisconnect(connect_database("hsapiens_gene_ensembl"))
+pathdb_cache()   # downloaded files and their size
 \dontshow{\}) # examplesIf}
 }
+\seealso{
+Other database access:
+\code{\link[=get_table]{get_table()}},
+\code{\link[=list_tables]{list_tables()}},
+\code{\link[=pathdb_cache]{pathdb_cache()}}
+}
+\concept{database access}

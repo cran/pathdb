@@ -3,31 +3,56 @@
 \docType{data}
 \name{hypoxia_deseq}
 \alias{hypoxia_deseq}
-\title{Hypoxia Data Differential Expression Analysis Results}
+\title{Example Data: DESeq2 Results for the Hypoxia Read Counts}
 \format{
-\subsection{\code{hypox_deseq}}{
-
-A data frame with 13,818 rows and 6 columns:
+A data frame with 13,108 rows (genes, sorted from the most to the
+least variable gene) and 6 columns. The row names are Ensembl gene IDs
+(12,103 genes), or the gene's own ID for the 1,005 genes that could not
+be converted.
 \describe{
-\item{baseMean}{Mean of normalized counts for all samples}
-\item{log2FoldChange}{Log2 fold change between treated and control}
-\item{lfcSE}{Standard error estimate for the log2 fold change estimate}
-\item{stat}{Wald statistic}
-\item{pvalue}{Wald test p-value}
-\item{padj}{Benjamini-Hochberg adjusted p-value}
-}
+\item{baseMean}{Mean of the normalized counts of all samples.}
+\item{log2FoldChange}{Log2 fold change, MRS1220 vs vehicle.}
+\item{lfcSE}{Standard error of the log2 fold change.}
+\item{stat}{Wald statistic.}
+\item{pvalue}{Wald test p-value.}
+\item{padj}{Benjamini-Hochberg adjusted p-value; \code{NA} for genes removed
+by independent filtering.}
 }
 }
 \source{
-\url{https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE100146}
+GEO
+\href{https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE100146}{GSE100146}.
 }
 \usage{
 hypoxia_deseq
 }
 \description{
-Results of performing differential expression analysis (DESeq2) on gene
-counts gathered in the following experiment: RNAseq transcriptomic profile of
-glioblastoma stem-like cells derived from U87MG cell line treated with a
-selective A3 adenosine receptor antagonist (MRS1220) under hypoxia.
+Differentially expressed genes of \link{hypoxia_reads}, MRS1220 compared with
+the vehicle control: the result of \code{\link[=get_DEG]{get_DEG()}} in
+\code{vignette("path-enrichment", package = "pathdb")}, made with database
+release data115. With \link{hypoxia_GOBP} it lets you run the enrichment
+analysis of the vignette without downloading a database.
 }
+\details{
+The read counts were converted with \code{\link[=convert_id]{convert_id()}} (genes that cannot
+be converted keep their own IDs, as in iDEP), cleaned with
+\code{\link[=process_data]{process_data()}} (\code{min_cpm = 0.5}, \code{n_min_samples = 2}) and compared with
+DESeq2. 147 genes have an adjusted p-value below 0.05 (89 up, 58 down),
+as in iDEP.
+In pathdb 0.1.0 this dataset was made with release data113 and had
+13,818 genes.
+}
+\examples{
+head(hypoxia_deseq)
+# significant genes
+table(hypoxia_deseq$padj < 0.05)
+}
+\seealso{
+Other example data:
+\code{\link{arabidopsis_genes}},
+\code{\link{hypoxia_GOBP}},
+\code{\link{hypoxia_T2G}},
+\code{\link{hypoxia_reads}}
+}
+\concept{example data}
 \keyword{datasets}

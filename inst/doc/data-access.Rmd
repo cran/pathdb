@@ -2,7 +2,7 @@
 title: "Database Access and Preparation"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{data-access}
+  %\VignetteIndexEntry{Database Access and Preparation}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -12,129 +12,144 @@ knitr::opts_chunk$set(
   collapse = TRUE,
   comment = "#>"
 )
-options(rmarkdown.html_vignette.check_title = FALSE)
+```
+
+## Introduction
+
+pathdb gives R access to the bioinformatics database of [iDEP](https://bioinformatics.sdstate.edu/idep/) and [ShinyGO](https://bioinformatics.sdstate.edu/go/): gene annotations, gene ID conversion, and pathway gene sets. Species come from Ensembl, NCBI, STRING-db and other sources; pathways from KEGG, Gene Ontology, Reactome and others. The database of a species is downloaded the first time it is used.
+
+Install and load pathdb:
+
+```{r install, eval = FALSE}
+install.packages("pathdb")
+# or the development version:
+# remotes::install_github("aidanfred24/pathdb")
 ```
 
 ```{r setup}
 library(pathdb)
 ```
 
-## Introduction
-
-This vignette provides a tutorial for accessing the South Dakota State University (SDSU) bioinformatics/genomic database used in Integrated Differential Expression and Pathway Analysis ([iDEP](https://bioinformatics.sdstate.edu/idep/)). We will also discuss how to leverage this package to prepare data for further analysis.
-
-In current research scenarios, it is common to work with RNA-Seq counts data. The data shown below, `hypoxia_reads`, is an example of this kind of data that we may come across naturally. This data contains gene count readings for glioblastoma stem-like cells derived from a U87MG cell line under hypoxia, seen in the column names. The species of interest is Human (Homo sapiens).
+This vignette shows how to find a species, explore its data, and prepare read counts for analysis. The example data `hypoxia_reads` are RNA-seq read counts of Human glioblastoma stem-like cells (U87MG) under hypoxia, treated with MRS1220 or a vehicle.
 
 ```{r data}
 head(hypoxia_reads)
 ```
 
-## The `search_species()` function
+The results shown were made with the default database release, data115 (15,841 species: 925 from Ensembl, 12,535 from STRING-db, 2,342 from NCBI, and 39 custom species). For release data113, run `options(pathdb.db_version = "data113")` before any other pathdb function. Each function's help page, e.g. `?convert_id`, lists all its arguments.
 
-When considering Differential Expression and Pathway Analysis as methods for research, it may first be best for a researcher to convert the gene IDs of their data to the standard Ensembl or STRINGdb format. The SDSU database is great for this use case, but first we need to know: Does the database contain our species?
+### Example Data
 
-To answer this and discover how we can identify our species in the database, we use the `search_species()` function.
+ * `hypoxia_reads`: raw read counts, MRS1220 vs. vehicle, two samples each (GEO [GSE100146](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE100146)).
+ * `arabidopsis_genes`: 20 *Arabidopsis thaliana* genes (TAIR IDs) of flavonoid biosynthesis.
+ * `hypoxia_deseq`: DESeq2 results for `hypoxia_reads`, from `get_DEG()`.
+ * `hypoxia_GOBP`: GO Biological Process gene sets for `hypoxia_deseq`, from `T2G_prep()`.
+
+Each data set's help page, e.g. `?hypoxia_reads`, describes it in detail.
+
+## Finding a Species
+
+Other pathdb functions identify a species by its dataset name. `search_species()` finds it:
 
 ```{r search_species, eval = FALSE}
-srch_results <- search_species(
-  query = "Human",
-  name_type = "all"
-)
-
-srch_results
+search_species("Human")
 ```
 
 ```{r print_srch, echo = FALSE}
-pathdb:::human_srch
+pathdb:::srch_all
 ```
 
+The result has one row per species found (`NULL` if nothing matches):
 
-This search through the database yields the following species:
+ * `org_dataset`: the name to give to the other pathdb functions
+ * `name`: species name and genome version
+ * `taxon_id`: NCBI taxonomy ID
+ * `academicName`: scientific name
+ * `group`: where the data come from (Ensembl, NCBI, STRING-db, ...)
 
- * Human
- * Pediculus humanus corporis Human body louse_USDA
- * Pediculus humanus STRINGdb
+A species can come from several sources, and other species whose names contain the search word are also found, e.g. "Human" also finds the human body louse. Exact matches come first; `name` and `group` help pick the right row. Here, Human from Ensembl has the **dataset name `"hsapiens_gene_ensembl"`**.
 
-So we have found that our species of interest, Human, is contained in the bioinformatics database and is labeled with the **species ID 96**. While searching with `name_type = "all"` is most efficient, we can also search by primary name, academic name, and ID number. However, only Ensembl encoded species have an available entry in the `academicName` column, and searching by ID number requires prior knowledge of the database, so searching by "primary" name (`name2` column) or "all" is optimal for the most results. It is also often that the primary name includes the academic name, regardless. Below are examples of these search methods.
+The search is not case-sensitive and matches the start of a word, e.g. `"Homo"` finds Homo sapiens. By default (`name_type = "all"`) it searches the common name, scientific name, dataset name and, for a number, the NCBI taxonomy ID. `name_type = "primary"` searches only the common name, and `name_type = "academic"` only the scientific name.
 
-#### Primary Example
-
-```{r primary_srch, eval=FALSE}
-search_species(
-  query = "Human",
-  name_type = "primary"
-)
+```{r more_srch, eval = FALSE}
+search_species("Homo sapiens", name_type = "academic")   # scientific name
+search_species(9606)                                     # taxonomy ID: Human
+search_species("7955")                                   # Zebrafish
 ```
 
-```{r primary_print, echo = FALSE}
-pathdb:::human_primary
+```{r more_srch_print, echo = FALSE}
+pathdb:::srch_academic
+pathdb:::srch_taxon$human
+pathdb:::srch_taxon$zebrafish
 ```
 
-#### Academic Example
+We save the dataset name for the rest of this vignette. Dataset names mostly stay the same between database releases.
 
-```{r academic_srch, eval=FALSE}
-search_species(
-  query = "Homo sapiens",
-  name_type = "academic"
-)
+```{r org_dataset}
+org_dataset <- "hsapiens_gene_ensembl"
 ```
 
-```{r academic_print, echo = FALSE}
-pathdb:::human_academic
-```
+## Exploring a Species Database
 
-#### ID Example
+The first function that uses a dataset name downloads the database of the species. This is needed only once, but can take a while for a large species such as Human; see "Database Files" below.
 
-```{r id_srch, eval=FALSE}
-search_species(
-  query = 96,
-  name_type = "id"
-)
-```
+### Data Tables
 
-```{r id_print, echo = FALSE}
-pathdb:::human_id
-```
-
-The most important piece of information to retain from the data returned by `search_species()` is the `id` column. This is how many functions in this package will know which species to use for their operations.
-
-## Exploring Species Data Tables
-
-Now that we know our species ID is 96, we might want to discover what specific data and metadata is available for this species within the database. The `list_tables()` function allows us to see all the tables present for a given species.
+`list_tables()` lists the tables of a species database:
 
 ```{r list_tables, eval=FALSE}
-table_names <- list_tables(species_id = 96)
-
-table_names
+list_tables(org_dataset = org_dataset)
 ```
 
 ```{r table_print, echo = FALSE}
 pathdb:::human_tables
 ```
 
-Once we have identified a table of interest, we can retrieve its contents using the `get_table()` function. For instance, we can fetch the "geneInfo" table, which contains important gene metadata like chromosomes, start positions, GC content, Ensembl IDs, and more. 
+| Table | Content |
+|:------|:--------|
+| `geneInfo` | One row per gene; see `get_genes()`. |
+| `mapping` | Gene IDs of all types and their Ensembl IDs; see `convert_id()`. |
+| `idIndex` | Names of the ID types. |
+| `pathway` | Genes of each pathway (very large); see `get_pathways()`. |
+| `pathwayInfo` | One row per pathway. |
+| `categories` | Pathway categories and their sizes. |
+| `source` | Origin and version of each pathway category (some species only). |
+
+`get_table()` reads a table; the default is `geneInfo`. Without a dataset name, `get_table()` and `list_tables()` use the species list (table `orgInfo`).
 
 ```{r get_table, eval=FALSE}
-gene_info <- get_table(
-  species_id = 96,
-  table = "geneInfo"
-)
-
-head(gene_info[, 1:5])
+gene_info <- get_table(org_dataset = org_dataset, table = "geneInfo")
+head(gene_info[, c("ensembl_gene_id", "symbol", "chromosome_name",
+                 "start_position", "gene_biotype")])
 ```
 
 ```{r print_genes, echo=FALSE}
-head(pathdb:::human_genes[, 1:5])
+head(pathdb:::human_genes[, c("ensembl_gene_id", "symbol", "chromosome_name",
+                            "start_position", "gene_biotype")])
 ```
 
-The functions `get_genes()` and `get_pathways()` can also be used to obtain gene metadata and pathway information relative to the list of genes being studied. Below we use the genes from our `hypoxia_reads` data to do so. Note that these functions rely on Ensembl ID conversions from `convert_id()`, discussed later in this vignette.
+The small tables are read the same way, e.g. `idIndex` (the ID types that can be converted) and `source` (source and version of each pathway collection; not all species have it).
+
+```{r small_tables, eval = FALSE}
+head(get_table(org_dataset = org_dataset, table = "idIndex"))
+
+src <- get_table(org_dataset = org_dataset, table = "source")
+head(src[, c("Category", "Source", "Version")])
+```
+
+```{r small_tables_print, echo = FALSE}
+pathdb:::id_index
+pathdb:::src
+```
+
+The tables `mapping` and `pathway` can have many millions of rows. Instead of reading them whole, use `convert_id()` and `get_pathways()`, which read only the rows you need.
+
+### Genes and Pathways
+
+`get_genes()` gives one row per gene: Ensembl ID, symbol, Entrez ID, description, type, location, and gene structure. Genes can be given as any ID type; the column `input_id` shows the ID that was given. Without `genes`, all genes of the species are returned.
 
 ```{r gene_info, eval=FALSE}
-gene_info <- get_genes(
-  species_id = 96,
-  genes = rownames(hypoxia_reads)
-)
-
+gene_info <- get_genes(org_dataset = org_dataset, genes = rownames(hypoxia_reads))
 head(gene_info[, 1:5])
 ```
 
@@ -142,60 +157,58 @@ head(gene_info[, 1:5])
 head(pathdb:::hypoxia_genes[, 1:5])
 ```
 
-When retrieving pathway information, it is important to know which pathway databases (e.g. KEGG, GOBP, GOCC, etc.) are available for the species of interest. For this, we may use `path_categories()`.
+`path_categories()` lists the pathway categories of a species (e.g. KEGG, GOBP, GOCC). The category names are used for the `category` argument of `get_pathways()` and `T2G_prep()`.
 
 ```{r get_categories, eval = FALSE}
-categories <- path_categories(species_id = 96)
-
+categories <- path_categories(org_dataset = org_dataset)
 head(categories, n = 10)
-```
-
-```{r print_categories, echo=FALSE}
-head(pathdb:::categories)
-```
-
-```{r rows_categories, eval=FALSE}
 nrow(categories)
 ```
 
-```{r print_nrow, echo=FALSE}
+```{r print_categories, echo=FALSE}
+head(pathdb:::categories, n = 10)
 nrow(pathdb:::categories)
 ```
 
-We see here that the human species has 140 different pathway databases. To retrieve all pathways from all databases would be very inefficient. We speed up this process by using the `category` argument in `get_pathways()` to filter to specific pathway databases. This argument can be a character vector or only a single string. This feature of `pathdb` is especially versatile, as one can use a vector of pathway database names, e.g. `c("KEGG", "GOBP", "GOCC")`. In this way, we can check databases in one function call, rather than pulling from KEGG, GO, and other databases separately.
-
-Now we may obtain the specific set of pathways relative to the genes in our hypoxia data.
+`get_pathways()` gives the pathways of the given categories that contain our genes (all pathways without `genes`): one row per pathway, with its ID, category, name, description, number of genes (`n`), web link (`memo`) and GO level (`golevel`). Reading only the categories you need is much faster.
 
 ```{r gene_paths, eval=FALSE}
-path_info <- get_pathways(
-  species_id = 96,
-  genes = rownames(hypoxia_reads),
-  category = c("GOBP")
-)
-
-head(path_info)
+path_info <- get_pathways(org_dataset = org_dataset,
+                          genes = rownames(hypoxia_reads),
+                          category = "GOBP")
+head(path_info[, c("category", "description", "n")])
 ```
 
 ```{r print_paths, echo=FALSE}
-head(pathdb:::hypoxia_paths)
+head(pathdb:::hypoxia_paths[, c("category", "description", "n")])
 ```
 
+With `genes` and `keep_genes = TRUE`, there is one row per gene and pathway, so we can see which gene is in which pathway:
 
-## Converting/Filtering Genes
+```{r keep_genes, eval = FALSE}
+path <- get_pathways(org_dataset = org_dataset,
+                     genes = c("TP53", "BRCA1", "EGFR"),
+                     category = "KEGG",
+                     keep_genes = TRUE)
+head(path[, c("gene", "description")])
+```
 
-Once we have identified the correct species ID for our data (in this case, our ID is 96), we can use the `convert_id()` function to standardize our gene IDs. This step is crucial for matching the gene names in SDSU's database, allowing us to retrieve pathway information for our genes and proceed to further analysis.
+```{r keep_genes_print, echo = FALSE}
+pathdb:::keep_genes
+```
 
-If we only provide a vector of gene names to `convert_id()`, it will return a table mapping our original IDs to the standard Ensembl format. If we also provide the raw data frame, it will return the data frame with Ensemble gene names substituted, automatically filtering out genes that cannot be mapped. 
+## Converting Gene IDs
+
+The pathway tables use Ensembl IDs. `convert_id()` converts gene IDs of any type (symbol, Entrez, RefSeq, UniProt, ...) to Ensembl IDs, or to Entrez IDs. Only the most common ID type in `genes` is used; IDs of other types are reported in a message and left out.
+
+```{r gene_names}
+head(rownames(hypoxia_reads))
+```
+
+Given only gene IDs, `convert_id()` returns a table of the input IDs (`id`) and Ensembl IDs (`ens`):
 
 ```{r conv_vector, eval=FALSE}
-head(rownames(hypoxia_reads))
-
-# Providing just a vector
-conv_table <- convert_id(
-  genes = rownames(hypoxia_reads),
-  species_id = 96
-)
-
+conv_table <- convert_id(genes = rownames(hypoxia_reads), org_dataset = org_dataset)
 head(conv_table)
 ```
 
@@ -203,31 +216,46 @@ head(conv_table)
 head(pathdb:::conversion_vector)
 ```
 
+With `id_type = "entrez"`, it converts to Entrez IDs instead. Not all genes have one, and several genes can share one. Entrez IDs are useful for tools that need them, e.g. `clusterProfiler::enrichKEGG()`; the pathdb functions use Ensembl IDs.
+
+```{r conv_entrez, eval=FALSE}
+conv_entrez <- convert_id(genes = rownames(hypoxia_reads), org_dataset = org_dataset,
+                          id_type = "entrez")
+head(conv_entrez)
+```
+
+```{r print_conv_entrez, echo = FALSE}
+pathdb:::conv_entrez
+```
+
+Given the data as well, `convert_id()` returns the data with Ensembl IDs as row names (with `id_type = "entrez"`: with an added column `entrez`).
+
+ * **Rows of the same gene** (e.g. a symbol and its old name) are combined, as with iDEP's "Multiple mapped IDs" option. `multiple_map` sets how: `"sum"` (default, for read counts), `"mean"`, `"median"`, `"max"` or `"max_sd"` (the row with the highest standard deviation). For normalized values, e.g. from a microarray, use `"mean"` or `"max_sd"`.
+ * **Genes that cannot be converted** keep their own IDs, so their reads count in the normalization, as in iDEP (`keep_unmatched = TRUE`, the default), or are removed (`FALSE`). This applies only to Ensembl IDs.
+
 ```{r conv_data, eval=FALSE}
-# Providing a vector AND data
 hypoxia_conv <- convert_id(
   genes = rownames(hypoxia_reads),
   data = hypoxia_reads,
-  species_id = 96
+  org_dataset = org_dataset,
+  multiple_map = "sum",  # or "mean", "median", "max", "max_sd"
+  keep_unmatched = TRUE  # default; FALSE removes genes that cannot be converted
 )
-
-knitr::kable(head(hypoxia_conv))
+head(hypoxia_conv)
 ```
 
 ```{r print_conv_data, echo=FALSE}
 hypoxia_conv <- pathdb:::conversion_data
-knitr::kable(head(hypoxia_conv))
+head(hypoxia_conv)
 ```
 
-Please note that, if our genes cannot be mapped to Ensembl IDs, we can lose large portions of our data. To best negate this, ensure that your IDs are well documented, have Ensembl counterparts, and contain few special characters.
+Genes that cannot be converted are in no pathway, so they are left out of the enrichment analysis. To convert as many genes as possible, use a common ID type such as gene symbols, Ensembl, Entrez or RefSeq IDs.
 
 ## Processing Data
 
-After standardizing our gene IDs, the next step prior to analysis is typically to clean our count data. This involves handling any missing values, filtering out genes with consistently low expression across samples, and potentially applying transformations to our count data, making it more suited for further exploratory or differential analysis.
+As in iDEP, we clean the counts after converting the IDs, so that rows of the same gene are combined before low-count genes are removed.
 
-The `process_data()` function provides a compact way to complete these steps in our analysis. It can impute missing values using methods like `"geneMedian"` or `"treatAsZero"` and filter genes based on Counts Per Million (CPM). Note that if the given data contains a column of gene IDs, that column will be stored as the rownames of the processed data.
-
-Here is an example of processing the converted Human data using the default settings, which include imputing missing values with the overall gene median, filtering for genes with at least 0.5 CPM in at least 1 sample, and returning the raw counts without transformation.
+`process_data()` replaces missing values (`missing_value`: `"geneMedian"`, the default, `"groupMedian"` or `"treatAsZero"`) and keeps only the genes with at least `min_cpm` counts per million (CPM) in at least `n_min_samples` samples. The counts are rounded and sorted from the most to the least variable gene; they are not normalized. Here we keep genes with at least 0.5 CPM in at least 2 samples (iDEP's default is 1).
 
 ```{r process_example}
 nrow(hypoxia_conv)
@@ -236,12 +264,44 @@ processed_data <- process_data(
   data = hypoxia_conv,
   missing_value = "geneMedian",
   min_cpm = 0.5,
-  n_min_samples = 1
+  n_min_samples = 2
 )
 
 nrow(processed_data)
-
-knitr::kable(head(processed_data[, 1:3]))
 ```
 
-The above information covers all that is needed to properly access the SDSU bioinformatics database and prepare your own data for further analysis like differential expression and pathway enrichment. Any extra filtering of data will need to be on the user's end or recommended to the developers as a new feature. Feel free to make suggestions!
+## Database Files (optional)
+
+pathdb functions download a species database when they first need it, so this section is optional. The files are stored in `tools::R_user_dir("pathdb", "cache")`, or in the folder set with `options(pathdb.cache_dir)`. Human needs about 1.2 GB to download and 9 GB on disk; most species need 5-300 MB. On a slow connection, allow more time, e.g. `options(timeout = 6000)`.
+
+`connect_database()` opens a database (read-only SQLite) for your own SQL queries, and downloads it in advance if needed. Close it with `DBI::dbDisconnect()` when done. `pathdb_cache()` lists the downloaded files, and `clear_cache()` deletes them, asking first in an interactive session.
+
+```{r cache, eval = FALSE}
+conn <- connect_database("nnaja_gene_ensembl")   # Indian cobra: small, quick
+DBI::dbGetQuery(conn, "select symbol, chromosome_name from geneInfo limit 5;")
+DBI::dbDisconnect(conn)                          # close when done
+
+pathdb_cache()                                   # downloaded files and their size
+clear_cache("nnaja_gene_ensembl")                # delete one database
+clear_cache(all = TRUE)                          # delete all downloaded files
+```
+
+## Code Written for pathdb 0.1.0
+
+Code written for pathdb 0.1.0 keeps running. Deprecated functions and arguments give a warning and may be removed later:
+
+ * `path_filter()`: use `get_pathways(keep_genes = TRUE)` or `T2G_prep()`.
+ * `species_id` (e.g. `species_id = 96` for Human): use `org_dataset`, the name from `search_species()`. Species IDs differ between releases (in data115, 96 is not Human), so a species ID is read as a data113 ID and translated to its dataset name, shown in the warning.
+ * `hypoxia_T2G`, the KEGG gene sets used by the enrichment vignette of pathdb 0.1.0, is still included; the vignette now uses `hypoxia_GOBP`.
+
+```{r deprecated, eval = FALSE}
+# pathdb 0.1.0 code still works, with warnings:
+pf <- path_filter(species_id = 99, category = "GOBP")   # Indian cobra
+
+# Now: use the dataset name, from search_species("Indian cobra")
+gene_sets <- T2G_prep("nnaja_gene_ensembl", category = "GOBP")
+```
+
+## Next Step
+
+Differential expression and pathway enrichment are in `vignette("path-enrichment", package = "pathdb")`.

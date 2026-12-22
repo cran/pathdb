@@ -3,28 +3,43 @@
 \docType{data}
 \name{hypoxia_reads}
 \alias{hypoxia_reads}
-\title{Hypoxia Data Gene Counts}
+\title{Example Data: RNA-seq Read Counts of Human Cells under Hypoxia}
 \format{
-\subsection{\code{hypoxia_reads}}{
-
-A data frame with 35,238 rows and 4 columns:
+A data frame with 35,238 rows (genes, named by gene symbol) and
+4 columns (samples) of read counts:
 \describe{
-\item{MRS1220_hypoxia_rep1}{Treatment replication 1 counts}
-\item{MRS1220_hypoxia_rep2}{Treatment replication 2 counts}
-\item{vehicle_hypoxia_rep1}{Control replication 1 counts}
-\item{vehicle_hypoxia_rep2}{Control replication 2 counts}
-}
+\item{MRS1220_hypoxia_rep1, MRS1220_hypoxia_rep2}{Treated with
+MRS1220, replicates 1 and 2.}
+\item{vehicle_hypoxia_rep1, vehicle_hypoxia_rep2}{Vehicle control,
+replicates 1 and 2.}
 }
 }
 \source{
-\url{https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE100146}
+GEO
+\href{https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE100146}{GSE100146}.
 }
 \usage{
 hypoxia_reads
 }
 \description{
-Gene counts gathered in the following experiment: RNAseq transcriptomic profile of
-glioblastoma stem-like cells derived from U87MG cell line treated with a
-selective A3 adenosine receptor antagonist (MRS1220) under hypoxia.
+Raw RNA-seq read counts of Human glioblastoma stem-like cells (U87MG cell
+line) under hypoxia, treated with MRS1220 (an A3 adenosine receptor
+antagonist) or a vehicle control, two samples each. Your own read counts
+should have the same layout: one row per gene, one column per sample.
 }
+\examples{
+dim(hypoxia_reads)
+head(hypoxia_reads)
+}
+\seealso{
+The example of \code{\link[=get_DEG]{get_DEG()}} uses it for a complete enrichment
+analysis.
+
+Other example data:
+\code{\link{arabidopsis_genes}},
+\code{\link{hypoxia_GOBP}},
+\code{\link{hypoxia_T2G}},
+\code{\link{hypoxia_deseq}}
+}
+\concept{example data}
 \keyword{datasets}

@@ -2,34 +2,81 @@
 % Please edit documentation in R/get_table.R
 \name{get_table}
 \alias{get_table}
-\title{Get Table from Selected Database}
+\title{Read a Table of a Species Database}
 \usage{
-get_table(species_id = NULL, table = NULL)
+get_table(org_dataset = NULL, table = NULL, species_id = NULL)
 }
 \arguments{
-\item{species_id}{Numeric. The selected species ID.
-If \code{NULL}, the function defaults to loading general organism info.}
+\item{org_dataset}{Character. Dataset name of the species from
+\code{\link[=search_species]{search_species()}}, e.g. \code{"hsapiens_gene_ensembl"} (Human). If \code{NULL}
+(default), the species list is read (table \code{orgInfo}, as in pathdb
+0.1.0); \code{\link[=search_species]{search_species()}} is easier to use.}
 
-\item{table}{Character. The name of the table to retrieve (e.g., "geneInfo", "pathway").
-If \code{NULL}, defaults to "geneInfo" (if \code{species_id} is provided) or "orgInfo"
-(if \code{species_id} is \code{NULL}).}
+\item{table}{Character. Name of a table (see "Database tables").
+Default: \code{"geneInfo"}, or \code{"orgInfo"} for the species list.}
+
+\item{species_id}{Deprecated. Species ID of pathdb 0.1.0, e.g. \code{96} for
+Human; use \code{org_dataset} instead (see "Species IDs" in
+\link{pathdb-deprecated}).}
 }
 \value{
-A data frame containing the data from the selected table.
+A data frame with the whole table. An error is raised if the
+species has no such table.
 }
 \description{
-Retrieves a specific table from the database for a selected species.
+Reads one table of the database of a species.
 }
+\section{Database tables}{
+
+\describe{
+\item{geneInfo}{One row per gene: Ensembl gene ID
+(\code{ensembl_gene_id}), symbol, Entrez ID, description, type, location
+and structure. See \code{\link[=get_genes]{get_genes()}}.}
+\item{mapping}{All known IDs of each gene (\code{id}), with its Ensembl ID
+(\code{ens}) and ID type (\code{idType}). Large (Human: about 5 million rows);
+use \code{\link[=convert_id]{convert_id()}} instead.}
+\item{idIndex}{Names of the ID types in \code{mapping}.}
+\item{pathway}{Genes of each pathway: \code{gene}, \code{pathwayID}, \code{category}.
+Very large (Human: about 108 million rows); use \code{\link[=get_pathways]{get_pathways()}}
+instead.}
+\item{pathwayInfo}{One row per pathway: \code{id}, \code{name}, \code{description},
+\code{n} (number of genes), \code{memo} (web link) and \code{golevel} (GO level).}
+\item{categories}{Pathway categories and their sizes. See
+\code{\link[=path_categories]{path_categories()}}.}
+\item{source}{Origin, version and reference of each pathway category,
+in the columns \code{Category}, \code{Database}, \code{Source}, \code{Version}, \code{Link},
+\code{Title}, \code{Citation}, \code{Author} and \code{PMID}. Only some species have
+this table (see \code{\link[=list_tables]{list_tables()}}).}
+}
+}
+
 \examples{
 \dontshow{if (interactive() && curl::has_internet()) withAutoprint(\{ # examplesIf}
-# Retrieve geneInfo table for Indian Cobra Species
-cobra_genes <- get_table(species_id = 99,
-                         table = "geneInfo")
+# Dataset name of Human, from search_species("Human")
+org_dataset <- "hsapiens_gene_ensembl"
 
-# View table
-head(cobra_genes)
+# Tables of the Human database
+list_tables(org_dataset)
+
+# Read the small tables
+geneInfo   <- get_table(org_dataset, "geneInfo")
+idIndex    <- get_table(org_dataset, "idIndex")
+categories <- get_table(org_dataset, "categories")
+source     <- get_table(org_dataset, "source")
+head(geneInfo)
+
+# mapping     <- get_table(org_dataset, "mapping")
+# pathway     <- get_table(org_dataset, "pathway")
+# pathwayInfo <- get_table(org_dataset, "pathwayInfo")
+
+# The tables mapping (5 million rows) and pathway (108 million rows)
+# are very large for Human. Use convert_id() and get_pathways() instead.
 \dontshow{\}) # examplesIf}
 }
 \seealso{
-\code{\link{list_tables}} to see available tables for a species.
+Other database access:
+\code{\link[=connect_database]{connect_database()}},
+\code{\link[=list_tables]{list_tables()}},
+\code{\link[=pathdb_cache]{pathdb_cache()}}
 }
+\concept{database access}

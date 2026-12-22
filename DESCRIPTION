@@ -1,11 +1,17 @@
 Package: pathdb
 Type: Package
 Title: Comprehensive Database for Pathway Enrichment Analysis
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: c(
     person(
       "Aidan", "Frederick",
-      email = "Aidan.Frederick@sdstate.edu",
+      email = "aidan.frederick@jacks.sdstate.edu",
+      role = c("aut"),
+      comment = "Creator of pathdb"
+    ),
+    person(
+      "Jianli", "Qi",
+      email = "Jianli.Qi@sdstate.edu",
       role = c("aut", "cre")
     ),
     person(
@@ -14,22 +20,20 @@ Authors@R: c(
       role = c("fnd")
     )
   )
-Description: Provides access to large-scale genomics data from the South Dakota 
-    State University's bioinformatics database, a unified platform for pathway 
-    analysis of over 13,000 organisms. It includes various gene mappings, gene 
-    characteristics, and pathway mapping data from KEGG, GOBP, GOCC, and many 
-    more pathway databases. Also provides various helper functions for 
-    processing RNA-Seq data for differential expression analysis and pathway 
-    enrichment analysis, occasionally sourced from code from Integrated 
-    Differential Expression & Pathway analysis (iDEP), developed by Ge, S.X., 
-    Son, E.W. & Yao, R. (2018) <doi:10.1186/s12859-018-2486-6>. 
+Description: Provides access to the bioinformatics database of the 'iDEP'
+    and 'ShinyGO' web applications for pathway analysis of over 15,000
+    species: gene
+    annotations, gene ID mappings, and pathway gene sets from Gene Ontology
+    and many other pathway databases. See Ge et al. (2018)
+    <doi:10.1186/s12859-018-2486-6> and Ge et al. (2020)
+    <doi:10.1093/bioinformatics/btz931>.
 License: GPL (>= 3)
 Encoding: UTF-8
 LazyData: true
 Language: en-US
-Imports: DBI, dplyr, edgeR, R.utils, RSQLite, stats, utils, tools
-RoxygenNote: 7.3.3
-Suggests: clusterProfiler, curl, knitr, rmarkdown, testthat (>= 3.0.0)
+Imports: DBI, dplyr, R.utils, RSQLite, stats, utils, tools
+Suggests: clusterProfiler, curl, DESeq2, edgeR, ggplot2 (>= 3.4.0),
+        knitr, rmarkdown, testthat (>= 3.0.0), withr
 Config/testthat/edition: 3
 VignetteBuilder: knitr
 Depends: R (>= 4.1.0)
@@ -37,10 +41,12 @@ URL: https://github.com/aidanfred24/pathdb,
         https://aidanfred24.github.io/pathdb/
 BugReports: https://github.com/aidanfred24/pathdb/issues
 Config/Needs/editorial: spelling
+Config/roxygen2/version: 8.1.2
 NeedsCompilation: no
-Packaged: 2026-05-29 23:02:25 UTC; aidan
-Author: Aidan Frederick [aut, cre],
+Packaged: 2026-12-21 21:30:59 UTC; Jianli.Qi
+Author: Aidan Frederick [aut] (Creator of pathdb),
+  Jianli Qi [aut, cre],
   Xijin Ge [fnd]
-Maintainer: Aidan Frederick <Aidan.Frederick@sdstate.edu>
+Maintainer: Jianli Qi <Jianli.Qi@sdstate.edu>
 Repository: CRAN
-Date/Publication: 2026-06-03 13:00:02 UTC
+Date/Publication: 2026-12-22 08:40:02 UTC

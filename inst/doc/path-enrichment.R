@@ -6,112 +6,166 @@ knitr::opts_chunk$set(
 
 ## ----setup, message=FALSE, warning=FALSE--------------------------------------
 library(pathdb)
-library(clusterProfiler)
-library(dplyr)
+# BiocManager::install(c("DESeq2", "clusterProfiler"))
 
-# Preview the first few rows
-head(hypoxia_deseq)
+## ----data---------------------------------------------------------------------
+head(hypoxia_reads)
 
-## ----define_deg---------------------------------------------------------------
-# Define up- and down- regulation based on LFC and padj
-df <- hypoxia_deseq |>
-  as.data.frame() |>
-  mutate(diffexp = case_when(
-    log2FoldChange > 0 & padj < 0.05 ~ "UP",
-    log2FoldChange < 0 & padj < 0.05 ~ "DOWN",
-    TRUE ~ "NO" # using TRUE as catch-all for padj >= 0.1 or NA
-  ))
-
-# Filter out non-significant or missing adjusted p-value genes
-df <- df[df$diffexp != "NO" & !is.na(df$diffexp), ]
+## ----org_dataset--------------------------------------------------------------
+org_dataset <- "hsapiens_gene_ensembl"   # Human, from search_species("Human")
 
 ## ----convert_ids, eval=FALSE--------------------------------------------------
-# # Convert ids to Ensembl format to ensure compatibility
-# df <- convert_id(
-#   genes = rownames(df),
-#   data = df,
-#   species_id = 96
+# counts <- convert_id(
+#   genes = rownames(hypoxia_reads),
+#   data = hypoxia_reads,
+#   org_dataset = org_dataset,
+#   keep_unmatched = TRUE  # default; FALSE removes unconverted genes
 # )
 
-## ----split_lists--------------------------------------------------------------
-# Split into up or down groups in a list
-deg_results_list <- split(df, df$diffexp)
+## ----convert_load, echo = FALSE-----------------------------------------------
+counts <- pathdb:::conversion_data
+
+## ----process------------------------------------------------------------------
+counts <- process_data(
+  data = counts,
+  missing_value = "geneMedian",
+  min_cpm = 0.5,
+  n_min_samples = 2
+)
+dim(counts)
+# converted to Ensembl IDs; the others keep their own IDs
+sum(grepl("^ENSG", rownames(counts)))
+
+## ----deseq, eval = FALSE------------------------------------------------------
+# deg <- get_DEG(
+#   counts,
+#   groups = c("MRS1220", "MRS1220", "vehicle", "vehicle"),
+#   ref = "vehicle",
+#   independent_filtering = TRUE  # default; FALSE adjusts the p-values of all genes
+# )
+# #> MRS1220 vs vehicle: 147 genes with adjusted p-value < 0.05 (89 up, 58 down)
+
+## ----deseq_load---------------------------------------------------------------
+deg <- hypoxia_deseq
+head(deg)
+
+## ----deg_lists----------------------------------------------------------------
+sig <- deg[which(deg$padj < 0.05), ]
+deg_lists <- list(UP = rownames(sig)[sig$log2FoldChange > 0],
+                  DOWN = rownames(sig)[sig$log2FoldChange < 0])
+lengths(deg_lists)
 
 ## ----t2g_prep, eval = FALSE---------------------------------------------------
 # bg_genes <- T2G_prep(
-#   species_id = 96,
-#   category = c("KEGG"),
-#   genes = rownames(hypoxia_deseq)
+#   org_dataset = org_dataset,
+#   category = "GOBP",
+#   genes = rownames(deg)
 # )
 
-## ----t2g_load, echo=FALSE-----------------------------------------------------
-bg_genes <- hypoxia_T2G
+## ----t2g_load-----------------------------------------------------------------
+bg_genes <- hypoxia_GOBP
+head(bg_genes)
+# number of gene sets and of gene-set/gene pairs
+c(pathways = length(unique(bg_genes$description)), pairs = nrow(bg_genes))
 
-## ----run_ora------------------------------------------------------------------
-padj_cutoff <- 0.1
-genecount_cutoff <- 5
+## ----no_cp, echo = FALSE, results = "asis", eval = !requireNamespace("clusterProfiler", quietly = TRUE)----
+# cat("*The package clusterProfiler is not installed, so the ORA and GSEA",
+#     "below were not run when this vignette was built.*
+# ")
 
-# Apply enricher across Up/Down lists
-res <- lapply(names(deg_results_list), function(direction) {
-  enricher(
-    gene = rownames(deg_results_list[[direction]]),
-    pvalueCutoff = 0.05,
-    TERM2GENE = bg_genes
+## ----run_ora, eval = requireNamespace("clusterProfiler", quietly = TRUE)------
+res <- lapply(deg_lists, function(genes) {
+  clusterProfiler::enricher(
+    gene = genes,
+    TERM2GENE = bg_genes,
+    universe = rownames(deg),
+    pvalueCutoff = 0.1,
+    minGSSize = 5,
+    maxGSSize = 2000
   )
 })
 
-# Name the lists according to regulation
-names(res) <- names(deg_results_list)
-
-## ----format_results-----------------------------------------------------------
-# Bind results by row
-res_df <- lapply(names(res), function(x) {
-  res_chunk <- res[[x]]@result
-  res_chunk$diffexp <- x # Keep track of the regulation direction
-  return(res_chunk)
+# Significant pathways of each direction, by adjusted p-value
+ora <- lapply(res, function(x) {
+  result <- as.data.frame(x)
+  rownames(result) <- NULL
+  result[order(result$p.adjust), ]
 })
-res_df <- do.call(rbind, res_df)
+sapply(ora, nrow)
 
-# Filter rows that meet our significance and count standards
-target_pws <- res_df$p.adjust < padj_cutoff & res_df$Count > genecount_cutoff
-
-# Filter and select top terms
-res_sig <- res_df[target_pws, ] |>
-  arrange(p.adjust) |>
-  group_by(diffexp) |>
-  slice_head(n = 20) |> # get up to 20 top pathways per direction
-  ungroup()
-
-# View enriched pathways for UP-regulated genes
-res_up <- res_sig |> filter(diffexp == "UP")
-head(res_up[, c("GeneRatio", "FoldEnrichment", "p.adjust")])
-# View enriched pathways for DOWN-regulated genes
-res_down <- res_sig |> filter(diffexp == "DOWN")
-head(res_up[, c("GeneRatio", "FoldEnrichment", "p.adjust")])
+cols <- c("Description", "GeneRatio", "BgRatio", "FoldEnrichment", "p.adjust")
+head(ora$UP[, cols])
+head(ora$DOWN[, cols])
 
 ## ----gsea_prep----------------------------------------------------------------
-# Create a ranked geneList
-geneList <- setNames(
-  object = hypoxia_deseq$log2FoldChange,
-  nm = rownames(hypoxia_deseq)
-)
+geneList <- setNames(deg$log2FoldChange, rownames(deg))
+geneList <- sort(geneList[!is.na(geneList)], decreasing = TRUE)
+head(geneList)
 
-# Order the list from highest to lowest
-geneList <- sort(geneList, decreasing = TRUE)
-
-## ----run_gsea, warning=FALSE--------------------------------------------------
-# Execute GSEA
-gsea <- GSEA(
+## ----run_gsea, eval = requireNamespace("clusterProfiler", quietly = TRUE), warning = FALSE, message = FALSE----
+set.seed(1)
+gsea <- clusterProfiler::GSEA(
   geneList = geneList,
   TERM2GENE = bg_genes,
-  pvalueCutoff = 0.05,
-  maxGSSize = 2000
+  pvalueCutoff = 0.1,
+  minGSSize = 5,
+  maxGSSize = 2000,
+  seed = TRUE
 )
 
-# Extract and filter top results
-gsea_res <- gsea@result |>
-  arrange(p.adjust) |>
-  slice(1:20)
+# Significant pathways, by adjusted p-value
+gsea_res <- as.data.frame(gsea)
+rownames(gsea_res) <- NULL
+nrow(gsea_res)
+head(gsea_res[order(gsea_res$p.adjust),
+              c("Description", "enrichmentScore", "setSize", "NES", "p.adjust")])
 
-head(gsea_res[, c("setSize", "enrichmentScore", "NES", "p.adjust")])
+## ----arab_list----------------------------------------------------------------
+arabidopsis_genes
+
+## ----arab_ora, eval = FALSE---------------------------------------------------
+# kegg_sets <- T2G_prep(org_dataset = "athaliana_eg_gene", category = "KEGG")
+# head(kegg_sets)
+# 
+# ora <- clusterProfiler::enricher(
+#   gene = arabidopsis_genes,
+#   TERM2GENE = kegg_sets,
+#   pvalueCutoff = 0.1,
+#   minGSSize = 5,
+#   maxGSSize = 2000
+# )
+# 
+# # Significant pathways, by adjusted p-value
+# result <- as.data.frame(ora)
+# rownames(result) <- NULL
+# nrow(result)
+# cols <- c("Description", "GeneRatio", "BgRatio", "FoldEnrichment", "p.adjust")
+# result[order(result$p.adjust), cols]
+
+## ----arab_ora_show, echo = FALSE----------------------------------------------
+pathdb:::arab_sets
+nrow(pathdb:::arab_ora_p01)
+pathdb:::arab_ora_p01
+
+## ----arab_result, echo = FALSE------------------------------------------------
+# stored result of the enrichment above; Count is the first number of GeneRatio
+result <- pathdb:::arab_ora_p01
+result$Count <- as.integer(sub("/.*", "", result$GeneRatio))
+
+## ----no_ggplot, echo = FALSE, results = "asis", eval = !requireNamespace("ggplot2", quietly = TRUE)----
+# cat("*The package ggplot2 is not installed, so the chart below was not",
+#     "drawn when this vignette was built.*
+# ")
+
+## ----lollipop, eval = requireNamespace("ggplot2", quietly = TRUE), fig.width = 7, fig.height = 3.5, fig.alt = "Lollipop chart of the KEGG pathways enriched in arabidopsis_genes"----
+library(ggplot2)
+result$Pathway <- sub("^[^ ]+ ", "", result$Description)   # drop the ID
+result$Pathway <- reorder(result$Pathway, result$FoldEnrichment)
+ggplot(result, aes(FoldEnrichment, Pathway, color = -log10(p.adjust))) +
+  geom_segment(aes(x = 0, xend = FoldEnrichment, yend = Pathway),
+               linewidth = 1) +
+  geom_point(aes(size = Count)) +
+  scale_color_gradient(low = "blue", high = "red") +
+  labs(x = "Fold Enrichment", y = NULL, size = "Number of genes",
+       color = "-log10(FDR)")
 

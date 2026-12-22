@@ -343,222 +343,363 @@ code > span.er { color: #a61717; background-color: #e3d2d2; }
 
 <div id="introduction" class="section level2">
 <h2>Introduction</h2>
-<p>Pathway enrichment analysis is a vital step in understanding the
-biological relevance of differential expression results. By mapping
-significant genes to known functional categories, researchers can gain
-insights into the cellular processes and pathways affected by their
-experimental conditions.</p>
-<p>In this vignette, we will explore how to perform pathway enrichment
-analysis using the <code>pathdb</code> package in conjunction with the
-popular <code>clusterProfiler</code> package. We will utilize a sample
-dataset, <code>hypoxia_deseq</code>, which contains differential
-expression results comparing treatment under hypoxic conditions.</p>
-<p>First, let’s load the required packages and the example dataset.</p>
+<p>This vignette shows pathway enrichment analysis with pathdb and the
+clusterProfiler package, in two parts:</p>
+<ol style="list-style-type: decimal">
+<li><strong>Analysis of read counts</strong>: from the raw read counts
+<code>hypoxia_reads</code> (Human glioblastoma stem-like cells under
+hypoxia, MRS1220 vs. vehicle, two samples each), we find the
+differentially expressed genes and test them with over-representation
+analysis (ORA) and gene set enrichment analysis (GSEA).</li>
+<li><strong>Analysis of a gene list</strong>: we test
+<code>arabidopsis_genes</code>, 20 Arabidopsis genes, with ORA and plot
+the result.</li>
+</ol>
+<p>Steps that need a species database or DESeq2 are not run when this
+vignette is built; their stored results are shown instead. The
+enrichment itself does run: it uses the example data
+<code>hypoxia_deseq</code> (differentially expressed genes) and
+<code>hypoxia_GOBP</code> (gene sets), so you can repeat it without a
+download. All steps, from raw read counts to ORA and GSEA, are also in
+one block in the example of <code>?get_DEG</code>.</p>
 <div class="sourceCode" id="cb1"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">library</span>(pathdb)</span>
-<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="fu">library</span>(clusterProfiler)</span>
-<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a><span class="fu">library</span>(dplyr)</span>
-<span id="cb1-4"><a href="#cb1-4" tabindex="-1"></a></span>
-<span id="cb1-5"><a href="#cb1-5" tabindex="-1"></a><span class="co"># Preview the first few rows</span></span>
-<span id="cb1-6"><a href="#cb1-6" tabindex="-1"></a><span class="fu">head</span>(hypoxia_deseq)</span>
-<span id="cb1-7"><a href="#cb1-7" tabindex="-1"></a><span class="co">#&gt;                  baseMean log2FoldChange      lfcSE      stat       pvalue</span></span>
-<span id="cb1-8"><a href="#cb1-8" tabindex="-1"></a><span class="co">#&gt; ENSG00000115461 217266.41      1.2667573 0.03538649 35.797765 2.147664e-59</span></span>
-<span id="cb1-9"><a href="#cb1-9" tabindex="-1"></a><span class="co">#&gt; ENSG00000108821 410517.90      0.2956573 0.04207132  7.027526 1.000000e+00</span></span>
-<span id="cb1-10"><a href="#cb1-10" tabindex="-1"></a><span class="co">#&gt; ENSG00000115414 412185.25     -0.5504696 0.08780420 -6.269285 9.479136e-01</span></span>
-<span id="cb1-11"><a href="#cb1-11" tabindex="-1"></a><span class="co">#&gt; ENSG00000164692 242139.02      0.1798710 0.04243381  4.238860 1.000000e+00</span></span>
-<span id="cb1-12"><a href="#cb1-12" tabindex="-1"></a><span class="co">#&gt; ENSG00000198804 179101.72      0.2049904 0.03395349  6.037389 1.000000e+00</span></span>
-<span id="cb1-13"><a href="#cb1-13" tabindex="-1"></a><span class="co">#&gt; ENSG00000168542  66677.09      1.4032737 0.03982160 35.239011 1.969715e-71</span></span>
-<span id="cb1-14"><a href="#cb1-14" tabindex="-1"></a><span class="co">#&gt;                         padj</span></span>
-<span id="cb1-15"><a href="#cb1-15" tabindex="-1"></a><span class="co">#&gt; ENSG00000115461 1.831612e-57</span></span>
-<span id="cb1-16"><a href="#cb1-16" tabindex="-1"></a><span class="co">#&gt; ENSG00000108821 1.000000e+00</span></span>
-<span id="cb1-17"><a href="#cb1-17" tabindex="-1"></a><span class="co">#&gt; ENSG00000115414 1.000000e+00</span></span>
-<span id="cb1-18"><a href="#cb1-18" tabindex="-1"></a><span class="co">#&gt; ENSG00000164692 1.000000e+00</span></span>
-<span id="cb1-19"><a href="#cb1-19" tabindex="-1"></a><span class="co">#&gt; ENSG00000198804 1.000000e+00</span></span>
-<span id="cb1-20"><a href="#cb1-20" tabindex="-1"></a><span class="co">#&gt; ENSG00000168542 2.451674e-69</span></span></code></pre></div>
+<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="co"># BiocManager::install(c(&quot;DESeq2&quot;, &quot;clusterProfiler&quot;))</span></span></code></pre></div>
 </div>
-<div id="identifying-differentially-expressed-genes-degs" class="section level2">
-<h2>Identifying Differentially Expressed Genes (DEGs)</h2>
-<p>Before performing pathway enrichment, we need to classify our genes
-based on their expression changes. We typically label genes as “UP”
-regulated, “DOWN” regulated, or “NO” significant change based on their
-fold change (<code>log2FoldChange</code>) and adjusted p-value
-(<code>padj</code>).</p>
-<p>We apply a strict threshold to identify significant genes, such as an
-adjusted p-value of less than 0.05.</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="co"># Define up- and down- regulation based on LFC and padj</span></span>
-<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a>df <span class="ot">&lt;-</span> hypoxia_deseq <span class="sc">|&gt;</span></span>
-<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a>  <span class="fu">as.data.frame</span>() <span class="sc">|&gt;</span></span>
-<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">diffexp =</span> <span class="fu">case_when</span>(</span>
-<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a>    log2FoldChange <span class="sc">&gt;</span> <span class="dv">0</span> <span class="sc">&amp;</span> padj <span class="sc">&lt;</span> <span class="fl">0.05</span> <span class="sc">~</span> <span class="st">&quot;UP&quot;</span>,</span>
-<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a>    log2FoldChange <span class="sc">&lt;</span> <span class="dv">0</span> <span class="sc">&amp;</span> padj <span class="sc">&lt;</span> <span class="fl">0.05</span> <span class="sc">~</span> <span class="st">&quot;DOWN&quot;</span>,</span>
-<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a>    <span class="cn">TRUE</span> <span class="sc">~</span> <span class="st">&quot;NO&quot;</span> <span class="co"># using TRUE as catch-all for padj &gt;= 0.1 or NA</span></span>
-<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a>  ))</span>
-<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a></span>
-<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a><span class="co"># Filter out non-significant or missing adjusted p-value genes</span></span>
-<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a>df <span class="ot">&lt;-</span> df[df<span class="sc">$</span>diffexp <span class="sc">!=</span> <span class="st">&quot;NO&quot;</span> <span class="sc">&amp;</span> <span class="sc">!</span><span class="fu">is.na</span>(df<span class="sc">$</span>diffexp), ]</span></code></pre></div>
-<p>Next, to ensure our gene IDs match the standard format expected by
-the <code>pathdb</code> database, we can use the
-<code>convert_id()</code> function. Here our species of interest is
-human (Species ID: 96).</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="co"># Convert ids to Ensembl format to ensure compatibility</span></span>
-<span id="cb3-2"><a href="#cb3-2" tabindex="-1"></a>df <span class="ot">&lt;-</span> <span class="fu">convert_id</span>(</span>
-<span id="cb3-3"><a href="#cb3-3" tabindex="-1"></a>  <span class="at">genes =</span> <span class="fu">rownames</span>(df),</span>
-<span id="cb3-4"><a href="#cb3-4" tabindex="-1"></a>  <span class="at">data =</span> df,</span>
-<span id="cb3-5"><a href="#cb3-5" tabindex="-1"></a>  <span class="at">species_id =</span> <span class="dv">96</span></span>
-<span id="cb3-6"><a href="#cb3-6" tabindex="-1"></a>)</span></code></pre></div>
-<p>To facilitate enrichment analysis on both up- and down-regulated
-genes separately, we split our data frame into a list.</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a><span class="co"># Split into up or down groups in a list</span></span>
-<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>deg_results_list <span class="ot">&lt;-</span> <span class="fu">split</span>(df, df<span class="sc">$</span>diffexp)</span></code></pre></div>
+<div id="part-1-analysis-of-read-counts" class="section level2">
+<h2>Part 1: Analysis of Read Counts</h2>
+<div id="preparing-the-read-counts" class="section level3">
+<h3>Preparing the Read Counts</h3>
+<div class="sourceCode" id="cb2"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="fu">head</span>(hypoxia_reads)</span>
+<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="co">#&gt;         MRS1220_hypoxia_rep1 MRS1220_hypoxia_rep2 vehicle_hypoxia_rep1</span></span>
+<span id="cb2-3"><a href="#cb2-3" tabindex="-1"></a><span class="co">#&gt; A1BG                       9                   11                    4</span></span>
+<span id="cb2-4"><a href="#cb2-4" tabindex="-1"></a><span class="co">#&gt; A1CF                       6                    1                    4</span></span>
+<span id="cb2-5"><a href="#cb2-5" tabindex="-1"></a><span class="co">#&gt; A2M                        0                    0                    1</span></span>
+<span id="cb2-6"><a href="#cb2-6" tabindex="-1"></a><span class="co">#&gt; A2ML1                      1                    1                    0</span></span>
+<span id="cb2-7"><a href="#cb2-7" tabindex="-1"></a><span class="co">#&gt; A2MP1                      0                    2                    0</span></span>
+<span id="cb2-8"><a href="#cb2-8" tabindex="-1"></a><span class="co">#&gt; A3GALT2                    0                    0                    0</span></span>
+<span id="cb2-9"><a href="#cb2-9" tabindex="-1"></a><span class="co">#&gt;         vehicle_hypoxia_rep2</span></span>
+<span id="cb2-10"><a href="#cb2-10" tabindex="-1"></a><span class="co">#&gt; A1BG                       6</span></span>
+<span id="cb2-11"><a href="#cb2-11" tabindex="-1"></a><span class="co">#&gt; A1CF                       2</span></span>
+<span id="cb2-12"><a href="#cb2-12" tabindex="-1"></a><span class="co">#&gt; A2M                        0</span></span>
+<span id="cb2-13"><a href="#cb2-13" tabindex="-1"></a><span class="co">#&gt; A2ML1                      1</span></span>
+<span id="cb2-14"><a href="#cb2-14" tabindex="-1"></a><span class="co">#&gt; A2MP1                      0</span></span>
+<span id="cb2-15"><a href="#cb2-15" tabindex="-1"></a><span class="co">#&gt; A3GALT2                    1</span></span></code></pre></div>
+<p>As in iDEP, we first convert the gene IDs and then clean the read
+counts.</p>
+<p><code>convert_id()</code> converts the gene symbols to Ensembl IDs,
+the IDs of the pathway database, using the dataset name of the species
+from <code>search_species()</code>. As in iDEP, rows of the same gene
+are summed, and genes that cannot be converted keep their own IDs (see
+<code>?convert_id</code>).</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a>org_dataset <span class="ot">&lt;-</span> <span class="st">&quot;hsapiens_gene_ensembl&quot;</span>   <span class="co"># Human, from search_species(&quot;Human&quot;)</span></span></code></pre></div>
+<div class="sourceCode" id="cb4"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" tabindex="-1"></a>counts <span class="ot">&lt;-</span> <span class="fu">convert_id</span>(</span>
+<span id="cb4-2"><a href="#cb4-2" tabindex="-1"></a>  <span class="at">genes =</span> <span class="fu">rownames</span>(hypoxia_reads),</span>
+<span id="cb4-3"><a href="#cb4-3" tabindex="-1"></a>  <span class="at">data =</span> hypoxia_reads,</span>
+<span id="cb4-4"><a href="#cb4-4" tabindex="-1"></a>  <span class="at">org_dataset =</span> org_dataset,</span>
+<span id="cb4-5"><a href="#cb4-5" tabindex="-1"></a>  <span class="at">keep_unmatched =</span> <span class="cn">TRUE</span>  <span class="co"># default; FALSE removes unconverted genes</span></span>
+<span id="cb4-6"><a href="#cb4-6" tabindex="-1"></a>)</span></code></pre></div>
+<p><code>process_data()</code> then replaces missing values
+(<code>missing_value</code>) and removes genes with very few reads: a
+gene is kept if it has at least <code>min_cpm</code> counts per million
+in at least <code>n_min_samples</code> samples.</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>counts <span class="ot">&lt;-</span> <span class="fu">process_data</span>(</span>
+<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>  <span class="at">data =</span> counts,</span>
+<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>  <span class="at">missing_value =</span> <span class="st">&quot;geneMedian&quot;</span>,</span>
+<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>  <span class="at">min_cpm =</span> <span class="fl">0.5</span>,</span>
+<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>  <span class="at">n_min_samples =</span> <span class="dv">2</span></span>
+<span id="cb5-6"><a href="#cb5-6" tabindex="-1"></a>)</span>
+<span id="cb5-7"><a href="#cb5-7" tabindex="-1"></a><span class="co">#&gt; 13,108 of 35,237 genes kept (at least 0.5 counts per million in at least 2 samples); 22,129 genes removed for low counts.</span></span>
+<span id="cb5-8"><a href="#cb5-8" tabindex="-1"></a><span class="fu">dim</span>(counts)</span>
+<span id="cb5-9"><a href="#cb5-9" tabindex="-1"></a><span class="co">#&gt; [1] 13108     4</span></span>
+<span id="cb5-10"><a href="#cb5-10" tabindex="-1"></a><span class="co"># converted to Ensembl IDs; the others keep their own IDs</span></span>
+<span id="cb5-11"><a href="#cb5-11" tabindex="-1"></a><span class="fu">sum</span>(<span class="fu">grepl</span>(<span class="st">&quot;^ENSG&quot;</span>, <span class="fu">rownames</span>(counts)))</span>
+<span id="cb5-12"><a href="#cb5-12" tabindex="-1"></a><span class="co">#&gt; [1] 12103</span></span></code></pre></div>
 </div>
-<div id="preparing-the-term2gene-mapping" class="section level2">
-<h2>Preparing the TERM2GENE Mapping</h2>
-<p>The <code>clusterProfiler</code> function <code>enricher</code>
-requires background annotation data that maps pathway categories (TERMs)
-to gene IDs (GENEs). With the <code>pathdb</code> package, fetching this
-information is streamlined using the <code>T2G_prep()</code>
-function.</p>
-<p>We will extract the KEGG pathways mapping for all the genes in our
-original <code>hypoxia_deseq</code> dataset, which acts as our
-background universe. This feature of <code>pathdb</code> is especially
-versatile, as one can use a vector of pathway database names,
-e.g. <code>c(&quot;KEGG&quot;, &quot;GOBP&quot;, &quot;GOCC&quot;)</code>. In this way, we can check
-databases in one function call, rather than pulling from KEGG, GO, and
-other databases separately.</p>
-<div class="sourceCode" id="cb5"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" tabindex="-1"></a>bg_genes <span class="ot">&lt;-</span> <span class="fu">T2G_prep</span>(</span>
-<span id="cb5-2"><a href="#cb5-2" tabindex="-1"></a>  <span class="at">species_id =</span> <span class="dv">96</span>,</span>
-<span id="cb5-3"><a href="#cb5-3" tabindex="-1"></a>  <span class="at">category =</span> <span class="fu">c</span>(<span class="st">&quot;KEGG&quot;</span>),</span>
-<span id="cb5-4"><a href="#cb5-4" tabindex="-1"></a>  <span class="at">genes =</span> <span class="fu">rownames</span>(hypoxia_deseq)</span>
-<span id="cb5-5"><a href="#cb5-5" tabindex="-1"></a>)</span></code></pre></div>
+<div id="identifying-differentially-expressed-genes-degs" class="section level3">
+<h3>Identifying Differentially Expressed Genes (DEGs)</h3>
+<p><code>get_DEG()</code> compares two groups of samples using DESeq2:
+the other group against the reference group (<code>ref</code>). Without
+<code>groups</code>, the groups are the column names without the
+replicate number; without <code>ref</code>, the reference is the group
+of the first sample.</p>
+<p>The result has the columns of <code>DESeq2::results()</code>; we use
+the fold change (<code>log2FoldChange</code>) and the adjusted p-value
+(<code>padj</code>). By default
+(<code>independent_filtering = TRUE</code>, as in DESeq2), genes with
+very low counts get no adjusted p-value, which gives more power to the
+others. With <code>FALSE</code>, the p-values of all genes are adjusted,
+which usually gives fewer significant genes; this matches iDEP with
+“Independent filtering of lower counts” unchecked.</p>
+<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>deg <span class="ot">&lt;-</span> <span class="fu">get_DEG</span>(</span>
+<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>  counts,</span>
+<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a>  <span class="at">groups =</span> <span class="fu">c</span>(<span class="st">&quot;MRS1220&quot;</span>, <span class="st">&quot;MRS1220&quot;</span>, <span class="st">&quot;vehicle&quot;</span>, <span class="st">&quot;vehicle&quot;</span>),</span>
+<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a>  <span class="at">ref =</span> <span class="st">&quot;vehicle&quot;</span>,</span>
+<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a>  <span class="at">independent_filtering =</span> <span class="cn">TRUE</span>  <span class="co"># default; FALSE adjusts the p-values of all genes</span></span>
+<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a>)</span>
+<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a><span class="co">#&gt; MRS1220 vs vehicle: 147 genes with adjusted p-value &lt; 0.05 (89 up, 58 down)</span></span></code></pre></div>
+<p>The result is the example data <code>hypoxia_deseq</code>, which we
+use from here on:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a>deg <span class="ot">&lt;-</span> hypoxia_deseq</span>
+<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a><span class="fu">head</span>(deg)</span>
+<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a><span class="co">#&gt;                 baseMean log2FoldChange     lfcSE       stat      pvalue</span></span>
+<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a><span class="co">#&gt; ENSG00000167996 325292.7    -0.22557305 0.1047160 -2.1541422 0.031229022</span></span>
+<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a><span class="co">#&gt; ENSG00000026025 271979.3    -0.22881759 0.1073195 -2.1321156 0.032997342</span></span>
+<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a><span class="co">#&gt; ENSG00000106366 169468.8    -0.29927382 0.1160320 -2.5792343 0.009901961</span></span>
+<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a><span class="co">#&gt; ENSG00000156508 216500.0    -0.03177694 0.1215311 -0.2614717 0.793728765</span></span>
+<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a><span class="co">#&gt; ENSG00000111640 175932.2    -0.10685660 0.1224239 -0.8728407 0.382749912</span></span>
+<span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a><span class="co">#&gt; ENSG00000034510 123399.1    -0.18469486 0.1302999 -1.4174602 0.156348422</span></span>
+<span id="cb7-10"><a href="#cb7-10" tabindex="-1"></a><span class="co">#&gt;                      padj</span></span>
+<span id="cb7-11"><a href="#cb7-11" tabindex="-1"></a><span class="co">#&gt; ENSG00000167996 0.3041711</span></span>
+<span id="cb7-12"><a href="#cb7-12" tabindex="-1"></a><span class="co">#&gt; ENSG00000026025 0.3076348</span></span>
+<span id="cb7-13"><a href="#cb7-13" tabindex="-1"></a><span class="co">#&gt; ENSG00000106366 0.1703853</span></span>
+<span id="cb7-14"><a href="#cb7-14" tabindex="-1"></a><span class="co">#&gt; ENSG00000156508 0.9294626</span></span>
+<span id="cb7-15"><a href="#cb7-15" tabindex="-1"></a><span class="co">#&gt; ENSG00000111640 0.7229252</span></span>
+<span id="cb7-16"><a href="#cb7-16" tabindex="-1"></a><span class="co">#&gt; ENSG00000034510 0.5462389</span></span></code></pre></div>
+<p>The significant genes have an adjusted p-value below 0.05; genes
+without one (<code>NA</code>) are not significant. We test the
+up-regulated genes (positive <code>log2FoldChange</code>) and the
+down-regulated genes separately, so we make one list of each.</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a>sig <span class="ot">&lt;-</span> deg[<span class="fu">which</span>(deg<span class="sc">$</span>padj <span class="sc">&lt;</span> <span class="fl">0.05</span>), ]</span>
+<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>deg_lists <span class="ot">&lt;-</span> <span class="fu">list</span>(<span class="at">UP =</span> <span class="fu">rownames</span>(sig)[sig<span class="sc">$</span>log2FoldChange <span class="sc">&gt;</span> <span class="dv">0</span>],</span>
+<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>                  <span class="at">DOWN =</span> <span class="fu">rownames</span>(sig)[sig<span class="sc">$</span>log2FoldChange <span class="sc">&lt;</span> <span class="dv">0</span>])</span>
+<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a><span class="fu">lengths</span>(deg_lists)</span>
+<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a><span class="co">#&gt;   UP DOWN </span></span>
+<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a><span class="co">#&gt;   89   58</span></span></code></pre></div>
 </div>
-<div id="over-representation-analysis-ora" class="section level2">
-<h2>Over-Representation Analysis (ORA)</h2>
-<p>With our gene lists and background annotation ready, we can perform
-an Over-Representation Analysis (ORA). ORA determines whether known
-pathways (biological functions or processes) are over-represented
-(enriched) in an experimentally-derived gene list, such as our lists of
-up- and down-regulated genes.</p>
-<p>We apply the <code>enricher()</code> function to both the “UP” and
-“DOWN” gene lists. We also set some cutoffs to ensure our results are
-robust.</p>
-<div class="sourceCode" id="cb6"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb6-1"><a href="#cb6-1" tabindex="-1"></a>padj_cutoff <span class="ot">&lt;-</span> <span class="fl">0.1</span></span>
-<span id="cb6-2"><a href="#cb6-2" tabindex="-1"></a>genecount_cutoff <span class="ot">&lt;-</span> <span class="dv">5</span></span>
-<span id="cb6-3"><a href="#cb6-3" tabindex="-1"></a></span>
-<span id="cb6-4"><a href="#cb6-4" tabindex="-1"></a><span class="co"># Apply enricher across Up/Down lists</span></span>
-<span id="cb6-5"><a href="#cb6-5" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">lapply</span>(<span class="fu">names</span>(deg_results_list), <span class="cf">function</span>(direction) {</span>
-<span id="cb6-6"><a href="#cb6-6" tabindex="-1"></a>  <span class="fu">enricher</span>(</span>
-<span id="cb6-7"><a href="#cb6-7" tabindex="-1"></a>    <span class="at">gene =</span> <span class="fu">rownames</span>(deg_results_list[[direction]]),</span>
-<span id="cb6-8"><a href="#cb6-8" tabindex="-1"></a>    <span class="at">pvalueCutoff =</span> <span class="fl">0.05</span>,</span>
-<span id="cb6-9"><a href="#cb6-9" tabindex="-1"></a>    <span class="at">TERM2GENE =</span> bg_genes</span>
-<span id="cb6-10"><a href="#cb6-10" tabindex="-1"></a>  )</span>
-<span id="cb6-11"><a href="#cb6-11" tabindex="-1"></a>})</span>
-<span id="cb6-12"><a href="#cb6-12" tabindex="-1"></a></span>
-<span id="cb6-13"><a href="#cb6-13" tabindex="-1"></a><span class="co"># Name the lists according to regulation</span></span>
-<span id="cb6-14"><a href="#cb6-14" tabindex="-1"></a><span class="fu">names</span>(res) <span class="ot">&lt;-</span> <span class="fu">names</span>(deg_results_list)</span></code></pre></div>
-<p>After performing enrichment, we can format and filter our results.
-It’s often helpful to combine the “UP” and “DOWN” results into a single
-data frame and transform the p-values for easier visualization.</p>
-<div class="sourceCode" id="cb7"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" tabindex="-1"></a><span class="co"># Bind results by row</span></span>
-<span id="cb7-2"><a href="#cb7-2" tabindex="-1"></a>res_df <span class="ot">&lt;-</span> <span class="fu">lapply</span>(<span class="fu">names</span>(res), <span class="cf">function</span>(x) {</span>
-<span id="cb7-3"><a href="#cb7-3" tabindex="-1"></a>  res_chunk <span class="ot">&lt;-</span> res[[x]]<span class="sc">@</span>result</span>
-<span id="cb7-4"><a href="#cb7-4" tabindex="-1"></a>  res_chunk<span class="sc">$</span>diffexp <span class="ot">&lt;-</span> x <span class="co"># Keep track of the regulation direction</span></span>
-<span id="cb7-5"><a href="#cb7-5" tabindex="-1"></a>  <span class="fu">return</span>(res_chunk)</span>
-<span id="cb7-6"><a href="#cb7-6" tabindex="-1"></a>})</span>
-<span id="cb7-7"><a href="#cb7-7" tabindex="-1"></a>res_df <span class="ot">&lt;-</span> <span class="fu">do.call</span>(rbind, res_df)</span>
-<span id="cb7-8"><a href="#cb7-8" tabindex="-1"></a></span>
-<span id="cb7-9"><a href="#cb7-9" tabindex="-1"></a><span class="co"># Filter rows that meet our significance and count standards</span></span>
-<span id="cb7-10"><a href="#cb7-10" tabindex="-1"></a>target_pws <span class="ot">&lt;-</span> res_df<span class="sc">$</span>p.adjust <span class="sc">&lt;</span> padj_cutoff <span class="sc">&amp;</span> res_df<span class="sc">$</span>Count <span class="sc">&gt;</span> genecount_cutoff</span>
-<span id="cb7-11"><a href="#cb7-11" tabindex="-1"></a></span>
-<span id="cb7-12"><a href="#cb7-12" tabindex="-1"></a><span class="co"># Filter and select top terms</span></span>
-<span id="cb7-13"><a href="#cb7-13" tabindex="-1"></a>res_sig <span class="ot">&lt;-</span> res_df[target_pws, ] <span class="sc">|&gt;</span></span>
-<span id="cb7-14"><a href="#cb7-14" tabindex="-1"></a>  <span class="fu">arrange</span>(p.adjust) <span class="sc">|&gt;</span></span>
-<span id="cb7-15"><a href="#cb7-15" tabindex="-1"></a>  <span class="fu">group_by</span>(diffexp) <span class="sc">|&gt;</span></span>
-<span id="cb7-16"><a href="#cb7-16" tabindex="-1"></a>  <span class="fu">slice_head</span>(<span class="at">n =</span> <span class="dv">20</span>) <span class="sc">|&gt;</span> <span class="co"># get up to 20 top pathways per direction</span></span>
-<span id="cb7-17"><a href="#cb7-17" tabindex="-1"></a>  <span class="fu">ungroup</span>()</span>
-<span id="cb7-18"><a href="#cb7-18" tabindex="-1"></a></span>
-<span id="cb7-19"><a href="#cb7-19" tabindex="-1"></a><span class="co"># View enriched pathways for UP-regulated genes</span></span>
-<span id="cb7-20"><a href="#cb7-20" tabindex="-1"></a>res_up <span class="ot">&lt;-</span> res_sig <span class="sc">|&gt;</span> <span class="fu">filter</span>(diffexp <span class="sc">==</span> <span class="st">&quot;UP&quot;</span>)</span>
-<span id="cb7-21"><a href="#cb7-21" tabindex="-1"></a><span class="fu">head</span>(res_up[, <span class="fu">c</span>(<span class="st">&quot;GeneRatio&quot;</span>, <span class="st">&quot;FoldEnrichment&quot;</span>, <span class="st">&quot;p.adjust&quot;</span>)])</span>
-<span id="cb7-22"><a href="#cb7-22" tabindex="-1"></a><span class="co">#&gt; # A tibble: 6 × 3</span></span>
-<span id="cb7-23"><a href="#cb7-23" tabindex="-1"></a><span class="co">#&gt;   GeneRatio FoldEnrichment      p.adjust</span></span>
-<span id="cb7-24"><a href="#cb7-24" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt;              &lt;dbl&gt;         &lt;dbl&gt;</span></span>
-<span id="cb7-25"><a href="#cb7-25" tabindex="-1"></a><span class="co">#&gt; 1 34/362              3.74 0.00000000177</span></span>
-<span id="cb7-26"><a href="#cb7-26" tabindex="-1"></a><span class="co">#&gt; 2 16/362              4.53 0.0000232    </span></span>
-<span id="cb7-27"><a href="#cb7-27" tabindex="-1"></a><span class="co">#&gt; 3 54/362              1.98 0.0000485    </span></span>
-<span id="cb7-28"><a href="#cb7-28" tabindex="-1"></a><span class="co">#&gt; 4 37/362              2.14 0.000418     </span></span>
-<span id="cb7-29"><a href="#cb7-29" tabindex="-1"></a><span class="co">#&gt; 5 11/362              4.38 0.00121      </span></span>
-<span id="cb7-30"><a href="#cb7-30" tabindex="-1"></a><span class="co">#&gt; 6 18/362              2.82 0.00207</span></span>
-<span id="cb7-31"><a href="#cb7-31" tabindex="-1"></a><span class="co"># View enriched pathways for DOWN-regulated genes</span></span>
-<span id="cb7-32"><a href="#cb7-32" tabindex="-1"></a>res_down <span class="ot">&lt;-</span> res_sig <span class="sc">|&gt;</span> <span class="fu">filter</span>(diffexp <span class="sc">==</span> <span class="st">&quot;DOWN&quot;</span>)</span>
-<span id="cb7-33"><a href="#cb7-33" tabindex="-1"></a><span class="fu">head</span>(res_up[, <span class="fu">c</span>(<span class="st">&quot;GeneRatio&quot;</span>, <span class="st">&quot;FoldEnrichment&quot;</span>, <span class="st">&quot;p.adjust&quot;</span>)])</span>
-<span id="cb7-34"><a href="#cb7-34" tabindex="-1"></a><span class="co">#&gt; # A tibble: 6 × 3</span></span>
-<span id="cb7-35"><a href="#cb7-35" tabindex="-1"></a><span class="co">#&gt;   GeneRatio FoldEnrichment      p.adjust</span></span>
-<span id="cb7-36"><a href="#cb7-36" tabindex="-1"></a><span class="co">#&gt;   &lt;chr&gt;              &lt;dbl&gt;         &lt;dbl&gt;</span></span>
-<span id="cb7-37"><a href="#cb7-37" tabindex="-1"></a><span class="co">#&gt; 1 34/362              3.74 0.00000000177</span></span>
-<span id="cb7-38"><a href="#cb7-38" tabindex="-1"></a><span class="co">#&gt; 2 16/362              4.53 0.0000232    </span></span>
-<span id="cb7-39"><a href="#cb7-39" tabindex="-1"></a><span class="co">#&gt; 3 54/362              1.98 0.0000485    </span></span>
-<span id="cb7-40"><a href="#cb7-40" tabindex="-1"></a><span class="co">#&gt; 4 37/362              2.14 0.000418     </span></span>
-<span id="cb7-41"><a href="#cb7-41" tabindex="-1"></a><span class="co">#&gt; 5 11/362              4.38 0.00121      </span></span>
-<span id="cb7-42"><a href="#cb7-42" tabindex="-1"></a><span class="co">#&gt; 6 18/362              2.82 0.00207</span></span></code></pre></div>
+<div id="preparing-the-gene-sets" class="section level3">
+<h3>Preparing the Gene Sets</h3>
+<p>The clusterProfiler functions <code>enricher()</code> and
+<code>GSEA()</code> need gene sets in TERM2GENE format: one row per
+pathway (TERM) and gene (GENE). <code>T2G_prep()</code> makes them from
+the pathdb database.</p>
+<p>Giving all measured genes in <code>genes</code> keeps only the genes
+that could have been detected, which makes them the background. Without
+<code>genes</code>, all genes of the species are used. Here we use GO
+Biological Process (<code>&quot;GOBP&quot;</code>, the default);
+<code>category</code> can also be several categories,
+e.g. <code>c(&quot;KEGG&quot;, &quot;GOBP&quot;)</code>, and
+<code>path_categories(org_dataset)</code> lists them all.</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a>bg_genes <span class="ot">&lt;-</span> <span class="fu">T2G_prep</span>(</span>
+<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>  <span class="at">org_dataset =</span> org_dataset,</span>
+<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a>  <span class="at">category =</span> <span class="st">&quot;GOBP&quot;</span>,</span>
+<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>  <span class="at">genes =</span> <span class="fu">rownames</span>(deg)</span>
+<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a>)</span></code></pre></div>
+<p>The result is the example data <code>hypoxia_GOBP</code>:</p>
+<div class="sourceCode" id="cb10"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb10-1"><a href="#cb10-1" tabindex="-1"></a>bg_genes <span class="ot">&lt;-</span> hypoxia_GOBP</span>
+<span id="cb10-2"><a href="#cb10-2" tabindex="-1"></a><span class="fu">head</span>(bg_genes)</span>
+<span id="cb10-3"><a href="#cb10-3" tabindex="-1"></a><span class="co">#&gt;                             description            gene</span></span>
+<span id="cb10-4"><a href="#cb10-4" tabindex="-1"></a><span class="co">#&gt; 1 GO:0000012 Single strand break repair ENSG00000137074</span></span>
+<span id="cb10-5"><a href="#cb10-5" tabindex="-1"></a><span class="co">#&gt; 2 GO:0000012 Single strand break repair ENSG00000042088</span></span>
+<span id="cb10-6"><a href="#cb10-6" tabindex="-1"></a><span class="co">#&gt; 3 GO:0000012 Single strand break repair ENSG00000049167</span></span>
+<span id="cb10-7"><a href="#cb10-7" tabindex="-1"></a><span class="co">#&gt; 4 GO:0000012 Single strand break repair ENSG00000109674</span></span>
+<span id="cb10-8"><a href="#cb10-8" tabindex="-1"></a><span class="co">#&gt; 5 GO:0000012 Single strand break repair ENSG00000174405</span></span>
+<span id="cb10-9"><a href="#cb10-9" tabindex="-1"></a><span class="co">#&gt; 6 GO:0000012 Single strand break repair ENSG00000225830</span></span>
+<span id="cb10-10"><a href="#cb10-10" tabindex="-1"></a><span class="co"># number of gene sets and of gene-set/gene pairs</span></span>
+<span id="cb10-11"><a href="#cb10-11" tabindex="-1"></a><span class="fu">c</span>(<span class="at">pathways =</span> <span class="fu">length</span>(<span class="fu">unique</span>(bg_genes<span class="sc">$</span>description)), <span class="at">pairs =</span> <span class="fu">nrow</span>(bg_genes))</span>
+<span id="cb10-12"><a href="#cb10-12" tabindex="-1"></a><span class="co">#&gt; pathways    pairs </span></span>
+<span id="cb10-13"><a href="#cb10-13" tabindex="-1"></a><span class="co">#&gt;    12168   823119</span></span></code></pre></div>
 </div>
-<div id="gene-set-enrichment-analysis-gsea" class="section level2">
-<h2>Gene Set Enrichment Analysis (GSEA)</h2>
-<p>Unlike ORA, which primarily relies on an artificial threshold to
-define a “significant” gene list, Gene Set Enrichment Analysis (GSEA)
-uses all the genes from your experiment. It determines whether members
-of a pathway tend to occur toward the top (or bottom) of a ranked gene
-list.</p>
-<p>To perform GSEA, we must rank all valid genes. One typical approach
-is to calculate a metric based on the fold change and the significance
-level. However, a simpler metric is often the
-<code>log2FoldChange</code> itself.</p>
-<div class="sourceCode" id="cb8"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb8-1"><a href="#cb8-1" tabindex="-1"></a><span class="co"># Create a ranked geneList</span></span>
-<span id="cb8-2"><a href="#cb8-2" tabindex="-1"></a>geneList <span class="ot">&lt;-</span> <span class="fu">setNames</span>(</span>
-<span id="cb8-3"><a href="#cb8-3" tabindex="-1"></a>  <span class="at">object =</span> hypoxia_deseq<span class="sc">$</span>log2FoldChange,</span>
-<span id="cb8-4"><a href="#cb8-4" tabindex="-1"></a>  <span class="at">nm =</span> <span class="fu">rownames</span>(hypoxia_deseq)</span>
-<span id="cb8-5"><a href="#cb8-5" tabindex="-1"></a>)</span>
-<span id="cb8-6"><a href="#cb8-6" tabindex="-1"></a></span>
-<span id="cb8-7"><a href="#cb8-7" tabindex="-1"></a><span class="co"># Order the list from highest to lowest</span></span>
-<span id="cb8-8"><a href="#cb8-8" tabindex="-1"></a>geneList <span class="ot">&lt;-</span> <span class="fu">sort</span>(geneList, <span class="at">decreasing =</span> <span class="cn">TRUE</span>)</span></code></pre></div>
-<p>With the ranked <code>geneList</code>, we can run the
-<code>GSEA()</code> function from clusterProfiler. We will utilize the
-same background mapping (<code>bg_genes</code>) downloaded earlier.</p>
-<div class="sourceCode" id="cb9"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" tabindex="-1"></a><span class="co"># Execute GSEA</span></span>
-<span id="cb9-2"><a href="#cb9-2" tabindex="-1"></a>gsea <span class="ot">&lt;-</span> <span class="fu">GSEA</span>(</span>
-<span id="cb9-3"><a href="#cb9-3" tabindex="-1"></a>  <span class="at">geneList =</span> geneList,</span>
-<span id="cb9-4"><a href="#cb9-4" tabindex="-1"></a>  <span class="at">TERM2GENE =</span> bg_genes,</span>
-<span id="cb9-5"><a href="#cb9-5" tabindex="-1"></a>  <span class="at">pvalueCutoff =</span> <span class="fl">0.05</span>,</span>
-<span id="cb9-6"><a href="#cb9-6" tabindex="-1"></a>  <span class="at">maxGSSize =</span> <span class="dv">2000</span></span>
-<span id="cb9-7"><a href="#cb9-7" tabindex="-1"></a>)</span>
-<span id="cb9-8"><a href="#cb9-8" tabindex="-1"></a><span class="co">#&gt; using &#39;fgsea&#39; for GSEA analysis, please cite Korotkevich et al (2019).</span></span>
-<span id="cb9-9"><a href="#cb9-9" tabindex="-1"></a><span class="co">#&gt; preparing geneSet collections...</span></span>
-<span id="cb9-10"><a href="#cb9-10" tabindex="-1"></a><span class="co">#&gt; GSEA analysis...</span></span>
-<span id="cb9-11"><a href="#cb9-11" tabindex="-1"></a><span class="co">#&gt; leading edge analysis...</span></span>
-<span id="cb9-12"><a href="#cb9-12" tabindex="-1"></a><span class="co">#&gt; done...</span></span>
-<span id="cb9-13"><a href="#cb9-13" tabindex="-1"></a></span>
-<span id="cb9-14"><a href="#cb9-14" tabindex="-1"></a><span class="co"># Extract and filter top results</span></span>
-<span id="cb9-15"><a href="#cb9-15" tabindex="-1"></a>gsea_res <span class="ot">&lt;-</span> gsea<span class="sc">@</span>result <span class="sc">|&gt;</span></span>
-<span id="cb9-16"><a href="#cb9-16" tabindex="-1"></a>  <span class="fu">arrange</span>(p.adjust) <span class="sc">|&gt;</span></span>
-<span id="cb9-17"><a href="#cb9-17" tabindex="-1"></a>  <span class="fu">slice</span>(<span class="dv">1</span><span class="sc">:</span><span class="dv">20</span>)</span>
-<span id="cb9-18"><a href="#cb9-18" tabindex="-1"></a></span>
-<span id="cb9-19"><a href="#cb9-19" tabindex="-1"></a><span class="fu">head</span>(gsea_res[, <span class="fu">c</span>(<span class="st">&quot;setSize&quot;</span>, <span class="st">&quot;enrichmentScore&quot;</span>, <span class="st">&quot;NES&quot;</span>, <span class="st">&quot;p.adjust&quot;</span>)])</span>
-<span id="cb9-20"><a href="#cb9-20" tabindex="-1"></a><span class="co">#&gt;                                                      setSize enrichmentScore</span></span>
-<span id="cb9-21"><a href="#cb9-21" tabindex="-1"></a><span class="co">#&gt; Path:hsa04110 Cell cycle                                 145      -0.6367113</span></span>
-<span id="cb9-22"><a href="#cb9-22" tabindex="-1"></a><span class="co">#&gt; Path:hsa04060 Cytokine-cytokine receptor interaction     134       0.5991773</span></span>
-<span id="cb9-23"><a href="#cb9-23" tabindex="-1"></a><span class="co">#&gt; Path:hsa04657 IL-17 signaling pathway                     67       0.6490941</span></span>
-<span id="cb9-24"><a href="#cb9-24" tabindex="-1"></a><span class="co">#&gt; Path:hsa04640 Hematopoietic cell lineage                  37       0.7350454</span></span>
-<span id="cb9-25"><a href="#cb9-25" tabindex="-1"></a><span class="co">#&gt; Path:hsa05323 Rheumatoid arthritis                        52       0.6672849</span></span>
-<span id="cb9-26"><a href="#cb9-26" tabindex="-1"></a><span class="co">#&gt; Path:hsa03030 DNA replication                             33      -0.7249150</span></span>
-<span id="cb9-27"><a href="#cb9-27" tabindex="-1"></a><span class="co">#&gt;                                                            NES     p.adjust</span></span>
-<span id="cb9-28"><a href="#cb9-28" tabindex="-1"></a><span class="co">#&gt; Path:hsa04110 Cell cycle                             -2.450834 1.665000e-08</span></span>
-<span id="cb9-29"><a href="#cb9-29" tabindex="-1"></a><span class="co">#&gt; Path:hsa04060 Cytokine-cytokine receptor interaction  2.306729 1.665000e-08</span></span>
-<span id="cb9-30"><a href="#cb9-30" tabindex="-1"></a><span class="co">#&gt; Path:hsa04657 IL-17 signaling pathway                 2.221356 6.308907e-06</span></span>
-<span id="cb9-31"><a href="#cb9-31" tabindex="-1"></a><span class="co">#&gt; Path:hsa04640 Hematopoietic cell lineage              2.228224 6.125266e-05</span></span>
-<span id="cb9-32"><a href="#cb9-32" tabindex="-1"></a><span class="co">#&gt; Path:hsa05323 Rheumatoid arthritis                    2.220537 6.661969e-05</span></span>
-<span id="cb9-33"><a href="#cb9-33" tabindex="-1"></a><span class="co">#&gt; Path:hsa03030 DNA replication                        -2.186256 1.393750e-04</span></span></code></pre></div>
-<p>By leveraging both ORA and GSEA, we can obtain complementary
-perspectives on the functional changes induced by our experimental
-conditions. The <code>pathdb</code> functions help seamlessly bridge
-basic count/results data with advanced pathway analysis libraries.</p>
+<div id="over-representation-analysis-ora" class="section level3">
+<h3>Over-Representation Analysis (ORA)</h3>
+<p>ORA tests whether pathways are over-represented (enriched) in a gene
+list, such as our lists of up- and down-regulated genes.</p>
+<p>We run <code>enricher()</code> on both lists, with all measured genes
+as the background (<code>universe</code>). <code>minGSSize</code> and
+<code>maxGSSize</code> limit the size of the gene sets that are tested.
+clusterProfiler counts only the genes in the background; iDEP and
+ShinyGO count all genes of the genome, so the same limits remove more
+gene sets there.</p>
+<p><code>as.data.frame()</code> gives the significant pathways: p-value
+and adjusted p-value below <code>pvalueCutoff</code>, and q-value below
+<code>qvalueCutoff</code> (default 0.2). We sort them by adjusted
+p-value.</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" tabindex="-1"></a>res <span class="ot">&lt;-</span> <span class="fu">lapply</span>(deg_lists, <span class="cf">function</span>(genes) {</span>
+<span id="cb11-2"><a href="#cb11-2" tabindex="-1"></a>  clusterProfiler<span class="sc">::</span><span class="fu">enricher</span>(</span>
+<span id="cb11-3"><a href="#cb11-3" tabindex="-1"></a>    <span class="at">gene =</span> genes,</span>
+<span id="cb11-4"><a href="#cb11-4" tabindex="-1"></a>    <span class="at">TERM2GENE =</span> bg_genes,</span>
+<span id="cb11-5"><a href="#cb11-5" tabindex="-1"></a>    <span class="at">universe =</span> <span class="fu">rownames</span>(deg),</span>
+<span id="cb11-6"><a href="#cb11-6" tabindex="-1"></a>    <span class="at">pvalueCutoff =</span> <span class="fl">0.1</span>,</span>
+<span id="cb11-7"><a href="#cb11-7" tabindex="-1"></a>    <span class="at">minGSSize =</span> <span class="dv">5</span>,</span>
+<span id="cb11-8"><a href="#cb11-8" tabindex="-1"></a>    <span class="at">maxGSSize =</span> <span class="dv">2000</span></span>
+<span id="cb11-9"><a href="#cb11-9" tabindex="-1"></a>  )</span>
+<span id="cb11-10"><a href="#cb11-10" tabindex="-1"></a>})</span>
+<span id="cb11-11"><a href="#cb11-11" tabindex="-1"></a></span>
+<span id="cb11-12"><a href="#cb11-12" tabindex="-1"></a><span class="co"># Significant pathways of each direction, by adjusted p-value</span></span>
+<span id="cb11-13"><a href="#cb11-13" tabindex="-1"></a>ora <span class="ot">&lt;-</span> <span class="fu">lapply</span>(res, <span class="cf">function</span>(x) {</span>
+<span id="cb11-14"><a href="#cb11-14" tabindex="-1"></a>  result <span class="ot">&lt;-</span> <span class="fu">as.data.frame</span>(x)</span>
+<span id="cb11-15"><a href="#cb11-15" tabindex="-1"></a>  <span class="fu">rownames</span>(result) <span class="ot">&lt;-</span> <span class="cn">NULL</span></span>
+<span id="cb11-16"><a href="#cb11-16" tabindex="-1"></a>  result[<span class="fu">order</span>(result<span class="sc">$</span>p.adjust), ]</span>
+<span id="cb11-17"><a href="#cb11-17" tabindex="-1"></a>})</span>
+<span id="cb11-18"><a href="#cb11-18" tabindex="-1"></a><span class="fu">sapply</span>(ora, nrow)</span>
+<span id="cb11-19"><a href="#cb11-19" tabindex="-1"></a><span class="co">#&gt;   UP DOWN </span></span>
+<span id="cb11-20"><a href="#cb11-20" tabindex="-1"></a><span class="co">#&gt;   98    5</span></span>
+<span id="cb11-21"><a href="#cb11-21" tabindex="-1"></a></span>
+<span id="cb11-22"><a href="#cb11-22" tabindex="-1"></a>cols <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;Description&quot;</span>, <span class="st">&quot;GeneRatio&quot;</span>, <span class="st">&quot;BgRatio&quot;</span>, <span class="st">&quot;FoldEnrichment&quot;</span>, <span class="st">&quot;p.adjust&quot;</span>)</span>
+<span id="cb11-23"><a href="#cb11-23" tabindex="-1"></a><span class="fu">head</span>(ora<span class="sc">$</span>UP[, cols])</span>
+<span id="cb11-24"><a href="#cb11-24" tabindex="-1"></a><span class="co">#&gt;                                                 Description GeneRatio</span></span>
+<span id="cb11-25"><a href="#cb11-25" tabindex="-1"></a><span class="co">#&gt; 1                     GO:0048514 Blood vessel morphogenesis     14/78</span></span>
+<span id="cb11-26"><a href="#cb11-26" tabindex="-1"></a><span class="co">#&gt; 2                        GO:0001944 Vasculature development     15/78</span></span>
+<span id="cb11-27"><a href="#cb11-27" tabindex="-1"></a><span class="co">#&gt; 3 GO:0051239 Regulation of multicellular organismal process     30/78</span></span>
+<span id="cb11-28"><a href="#cb11-28" tabindex="-1"></a><span class="co">#&gt; 4                       GO:0001568 Blood vessel development     14/78</span></span>
+<span id="cb11-29"><a href="#cb11-29" tabindex="-1"></a><span class="co">#&gt; 5                                   GO:0001525 Angiogenesis     12/78</span></span>
+<span id="cb11-30"><a href="#cb11-30" tabindex="-1"></a><span class="co">#&gt; 6                             GO:0009888 Tissue development     22/78</span></span>
+<span id="cb11-31"><a href="#cb11-31" tabindex="-1"></a><span class="co">#&gt;      BgRatio FoldEnrichment    p.adjust</span></span>
+<span id="cb11-32"><a href="#cb11-32" tabindex="-1"></a><span class="co">#&gt; 1  430/10847       4.527668 0.004411377</span></span>
+<span id="cb11-33"><a href="#cb11-33" tabindex="-1"></a><span class="co">#&gt; 2  523/10847       3.988454 0.004411377</span></span>
+<span id="cb11-34"><a href="#cb11-34" tabindex="-1"></a><span class="co">#&gt; 3 1868/10847       2.233364 0.004951116</span></span>
+<span id="cb11-35"><a href="#cb11-35" tabindex="-1"></a><span class="co">#&gt; 4  499/10847       3.901598 0.005967928</span></span>
+<span id="cb11-36"><a href="#cb11-36" tabindex="-1"></a><span class="co">#&gt; 5  373/10847       4.473912 0.005967928</span></span>
+<span id="cb11-37"><a href="#cb11-37" tabindex="-1"></a><span class="co">#&gt; 6 1257/10847       2.433898 0.018976756</span></span>
+<span id="cb11-38"><a href="#cb11-38" tabindex="-1"></a><span class="fu">head</span>(ora<span class="sc">$</span>DOWN[, cols])</span>
+<span id="cb11-39"><a href="#cb11-39" tabindex="-1"></a><span class="co">#&gt;                                                                               Description</span></span>
+<span id="cb11-40"><a href="#cb11-40" tabindex="-1"></a><span class="co">#&gt; 1 GO:1903557 Positive regulation of tumor necrosis factor superfamily cytokine production</span></span>
+<span id="cb11-41"><a href="#cb11-41" tabindex="-1"></a><span class="co">#&gt; 2                        GO:0071706 Tumor necrosis factor superfamily cytokine production</span></span>
+<span id="cb11-42"><a href="#cb11-42" tabindex="-1"></a><span class="co">#&gt; 3          GO:1903555 Regulation of tumor necrosis factor superfamily cytokine production</span></span>
+<span id="cb11-43"><a href="#cb11-43" tabindex="-1"></a><span class="co">#&gt; 4                                       GO:0099010 Modification of postsynaptic structure</span></span>
+<span id="cb11-44"><a href="#cb11-44" tabindex="-1"></a><span class="co">#&gt; 5                      GO:0032760 Positive regulation of tumor necrosis factor production</span></span>
+<span id="cb11-45"><a href="#cb11-45" tabindex="-1"></a><span class="co">#&gt;   GeneRatio   BgRatio FoldEnrichment   p.adjust</span></span>
+<span id="cb11-46"><a href="#cb11-46" tabindex="-1"></a><span class="co">#&gt; 1      5/49  65/10847       17.02826 0.02071975</span></span>
+<span id="cb11-47"><a href="#cb11-47" tabindex="-1"></a><span class="co">#&gt; 2      5/49 103/10847       10.74599 0.06437103</span></span>
+<span id="cb11-48"><a href="#cb11-48" tabindex="-1"></a><span class="co">#&gt; 3      5/49 103/10847       10.74599 0.06437103</span></span>
+<span id="cb11-49"><a href="#cb11-49" tabindex="-1"></a><span class="co">#&gt; 4      3/49  23/10847       28.87400 0.07253021</span></span>
+<span id="cb11-50"><a href="#cb11-50" tabindex="-1"></a><span class="co">#&gt; 5      4/49  63/10847       14.05507 0.07253506</span></span></code></pre></div>
+<p><code>GeneRatio</code> is the number of significant genes in the
+pathway out of all significant genes with a pathway;
+<code>BgRatio</code> is the same for the background;
+<code>FoldEnrichment</code> is their ratio.</p>
+</div>
+<div id="gene-set-enrichment-analysis-gsea" class="section level3">
+<h3>Gene Set Enrichment Analysis (GSEA)</h3>
+<p>ORA needs a threshold to define the significant genes; GSEA uses all
+genes. It tests whether the genes of a pathway tend to be at the top
+(positive <code>NES</code>) or bottom (negative <code>NES</code>) of a
+ranked gene list.</p>
+<p>We rank the genes by <code>log2FoldChange</code>, as iDEP does. The
+DESeq2 Wald statistic (<code>stat</code>) is an alternative that gives
+less weight to the noisy fold changes of genes with few reads.</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" tabindex="-1"></a>geneList <span class="ot">&lt;-</span> <span class="fu">setNames</span>(deg<span class="sc">$</span>log2FoldChange, <span class="fu">rownames</span>(deg))</span>
+<span id="cb12-2"><a href="#cb12-2" tabindex="-1"></a>geneList <span class="ot">&lt;-</span> <span class="fu">sort</span>(geneList[<span class="sc">!</span><span class="fu">is.na</span>(geneList)], <span class="at">decreasing =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb12-3"><a href="#cb12-3" tabindex="-1"></a><span class="fu">head</span>(geneList)</span>
+<span id="cb12-4"><a href="#cb12-4" tabindex="-1"></a><span class="co">#&gt;  RP13-1032I1.10   RP11-603J24.9    RP11-468E2.4 ENSG00000172578    RP3-382I10.7 </span></span>
+<span id="cb12-5"><a href="#cb12-5" tabindex="-1"></a><span class="co">#&gt;        3.995220        3.615023        3.370670        2.892398        2.861379 </span></span>
+<span id="cb12-6"><a href="#cb12-6" tabindex="-1"></a><span class="co">#&gt; ENSG00000149646 </span></span>
+<span id="cb12-7"><a href="#cb12-7" tabindex="-1"></a><span class="co">#&gt;        2.846619</span></span></code></pre></div>
+<p>We run <code>GSEA()</code> with the same gene sets as ORA. GSEA uses
+random permutations, so <code>set.seed()</code> and
+<code>seed = TRUE</code> make the result reproducible. The warnings of
+<code>GSEA()</code> are hidden here; they change only a few borderline
+pathways.</p>
+<div class="sourceCode" id="cb13"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">1</span>)</span>
+<span id="cb13-2"><a href="#cb13-2" tabindex="-1"></a>gsea <span class="ot">&lt;-</span> clusterProfiler<span class="sc">::</span><span class="fu">GSEA</span>(</span>
+<span id="cb13-3"><a href="#cb13-3" tabindex="-1"></a>  <span class="at">geneList =</span> geneList,</span>
+<span id="cb13-4"><a href="#cb13-4" tabindex="-1"></a>  <span class="at">TERM2GENE =</span> bg_genes,</span>
+<span id="cb13-5"><a href="#cb13-5" tabindex="-1"></a>  <span class="at">pvalueCutoff =</span> <span class="fl">0.1</span>,</span>
+<span id="cb13-6"><a href="#cb13-6" tabindex="-1"></a>  <span class="at">minGSSize =</span> <span class="dv">5</span>,</span>
+<span id="cb13-7"><a href="#cb13-7" tabindex="-1"></a>  <span class="at">maxGSSize =</span> <span class="dv">2000</span>,</span>
+<span id="cb13-8"><a href="#cb13-8" tabindex="-1"></a>  <span class="at">seed =</span> <span class="cn">TRUE</span></span>
+<span id="cb13-9"><a href="#cb13-9" tabindex="-1"></a>)</span>
+<span id="cb13-10"><a href="#cb13-10" tabindex="-1"></a></span>
+<span id="cb13-11"><a href="#cb13-11" tabindex="-1"></a><span class="co"># Significant pathways, by adjusted p-value</span></span>
+<span id="cb13-12"><a href="#cb13-12" tabindex="-1"></a>gsea_res <span class="ot">&lt;-</span> <span class="fu">as.data.frame</span>(gsea)</span>
+<span id="cb13-13"><a href="#cb13-13" tabindex="-1"></a><span class="fu">rownames</span>(gsea_res) <span class="ot">&lt;-</span> <span class="cn">NULL</span></span>
+<span id="cb13-14"><a href="#cb13-14" tabindex="-1"></a><span class="fu">nrow</span>(gsea_res)</span>
+<span id="cb13-15"><a href="#cb13-15" tabindex="-1"></a><span class="co">#&gt; [1] 32</span></span>
+<span id="cb13-16"><a href="#cb13-16" tabindex="-1"></a><span class="fu">head</span>(gsea_res[<span class="fu">order</span>(gsea_res<span class="sc">$</span>p.adjust),</span>
+<span id="cb13-17"><a href="#cb13-17" tabindex="-1"></a>              <span class="fu">c</span>(<span class="st">&quot;Description&quot;</span>, <span class="st">&quot;enrichmentScore&quot;</span>, <span class="st">&quot;setSize&quot;</span>, <span class="st">&quot;NES&quot;</span>, <span class="st">&quot;p.adjust&quot;</span>)])</span>
+<span id="cb13-18"><a href="#cb13-18" tabindex="-1"></a><span class="co">#&gt;                                                   Description enrichmentScore</span></span>
+<span id="cb13-19"><a href="#cb13-19" tabindex="-1"></a><span class="co">#&gt; 1 GO:0006357 Regulation of transcription by rna polymerase ii       0.3352225</span></span>
+<span id="cb13-20"><a href="#cb13-20" tabindex="-1"></a><span class="co">#&gt; 2               GO:0006366 Transcription by rna polymerase ii       0.3275235</span></span>
+<span id="cb13-21"><a href="#cb13-21" tabindex="-1"></a><span class="co">#&gt; 3     GO:0009142 Nucleoside triphosphate biosynthetic process      -0.5342078</span></span>
+<span id="cb13-22"><a href="#cb13-22" tabindex="-1"></a><span class="co">#&gt; 4 GO:0009201 Ribonucleoside triphosphate biosynthetic process      -0.5329651</span></span>
+<span id="cb13-23"><a href="#cb13-23" tabindex="-1"></a><span class="co">#&gt; 5       GO:0009152 Purine ribonucleotide biosynthetic process      -0.4886170</span></span>
+<span id="cb13-24"><a href="#cb13-24" tabindex="-1"></a><span class="co">#&gt; 6              GO:0009260 Ribonucleotide biosynthetic process      -0.4672505</span></span>
+<span id="cb13-25"><a href="#cb13-25" tabindex="-1"></a><span class="co">#&gt;   setSize       NES     p.adjust</span></span>
+<span id="cb13-26"><a href="#cb13-26" tabindex="-1"></a><span class="co">#&gt; 1    1765  1.515508 0.0000003806</span></span>
+<span id="cb13-27"><a href="#cb13-27" tabindex="-1"></a><span class="co">#&gt; 2    1869  1.481352 0.0000003806</span></span>
+<span id="cb13-28"><a href="#cb13-28" tabindex="-1"></a><span class="co">#&gt; 3      97 -2.359578 0.0000532114</span></span>
+<span id="cb13-29"><a href="#cb13-29" tabindex="-1"></a><span class="co">#&gt; 4      90 -2.321988 0.0000532114</span></span>
+<span id="cb13-30"><a href="#cb13-30" tabindex="-1"></a><span class="co">#&gt; 5     113 -2.197412 0.0001061178</span></span>
+<span id="cb13-31"><a href="#cb13-31" tabindex="-1"></a><span class="co">#&gt; 6     128 -2.148567 0.0001061178</span></span></code></pre></div>
+<p>ORA and GSEA give complementary views: ORA looks only at the
+significant genes, GSEA at the ranking of all genes.</p>
+</div>
+</div>
+<div id="part-2-analysis-of-a-gene-list" class="section level2">
+<h2>Part 2: Analysis of a Gene List</h2>
+<p>Often we only have a list of genes, not read counts. The example gene
+list <code>arabidopsis_genes</code> has 20 <em>Arabidopsis thaliana</em>
+genes (TAIR IDs) of flavonoid biosynthesis. Its dataset name,
+<code>&quot;athaliana_eg_gene&quot;</code> (TAIR10, Ensembl Plants), comes from
+<code>search_species(&quot;arabidopsis thaliana&quot;)</code>.</p>
+<div class="sourceCode" id="cb14"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb14-1"><a href="#cb14-1" tabindex="-1"></a>arabidopsis_genes</span>
+<span id="cb14-2"><a href="#cb14-2" tabindex="-1"></a><span class="co">#&gt;  [1] &quot;AT2G37040&quot; &quot;AT3G53260&quot; &quot;AT2G30490&quot; &quot;AT1G51680&quot; &quot;AT1G65060&quot; &quot;AT5G13930&quot;</span></span>
+<span id="cb14-3"><a href="#cb14-3" tabindex="-1"></a><span class="co">#&gt;  [7] &quot;AT3G55120&quot; &quot;AT3G51240&quot; &quot;AT5G07990&quot; &quot;AT5G08640&quot; &quot;AT5G42800&quot; &quot;AT4G22880&quot;</span></span>
+<span id="cb14-4"><a href="#cb14-4" tabindex="-1"></a><span class="co">#&gt; [13] &quot;AT1G61720&quot; &quot;AT5G17050&quot; &quot;AT5G17220&quot; &quot;AT3G59030&quot; &quot;AT1G56650&quot; &quot;AT1G66390&quot;</span></span>
+<span id="cb14-5"><a href="#cb14-5" tabindex="-1"></a><span class="co">#&gt; [19] &quot;AT4G09820&quot; &quot;AT5G24520&quot;</span></span></code></pre></div>
+<p>We make KEGG gene sets with <code>T2G_prep()</code> and test the list
+with <code>enricher()</code>, with the same settings as above. Here we
+leave out <code>universe</code>, so all genes in the gene sets are the
+background. For a list from an experiment, give the measured genes as
+<code>universe</code>, as in the ORA above.</p>
+<div class="sourceCode" id="cb15"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" tabindex="-1"></a>kegg_sets <span class="ot">&lt;-</span> <span class="fu">T2G_prep</span>(<span class="at">org_dataset =</span> <span class="st">&quot;athaliana_eg_gene&quot;</span>, <span class="at">category =</span> <span class="st">&quot;KEGG&quot;</span>)</span>
+<span id="cb15-2"><a href="#cb15-2" tabindex="-1"></a><span class="fu">head</span>(kegg_sets)</span>
+<span id="cb15-3"><a href="#cb15-3" tabindex="-1"></a></span>
+<span id="cb15-4"><a href="#cb15-4" tabindex="-1"></a>ora <span class="ot">&lt;-</span> clusterProfiler<span class="sc">::</span><span class="fu">enricher</span>(</span>
+<span id="cb15-5"><a href="#cb15-5" tabindex="-1"></a>  <span class="at">gene =</span> arabidopsis_genes,</span>
+<span id="cb15-6"><a href="#cb15-6" tabindex="-1"></a>  <span class="at">TERM2GENE =</span> kegg_sets,</span>
+<span id="cb15-7"><a href="#cb15-7" tabindex="-1"></a>  <span class="at">pvalueCutoff =</span> <span class="fl">0.1</span>,</span>
+<span id="cb15-8"><a href="#cb15-8" tabindex="-1"></a>  <span class="at">minGSSize =</span> <span class="dv">5</span>,</span>
+<span id="cb15-9"><a href="#cb15-9" tabindex="-1"></a>  <span class="at">maxGSSize =</span> <span class="dv">2000</span></span>
+<span id="cb15-10"><a href="#cb15-10" tabindex="-1"></a>)</span>
+<span id="cb15-11"><a href="#cb15-11" tabindex="-1"></a></span>
+<span id="cb15-12"><a href="#cb15-12" tabindex="-1"></a><span class="co"># Significant pathways, by adjusted p-value</span></span>
+<span id="cb15-13"><a href="#cb15-13" tabindex="-1"></a>result <span class="ot">&lt;-</span> <span class="fu">as.data.frame</span>(ora)</span>
+<span id="cb15-14"><a href="#cb15-14" tabindex="-1"></a><span class="fu">rownames</span>(result) <span class="ot">&lt;-</span> <span class="cn">NULL</span></span>
+<span id="cb15-15"><a href="#cb15-15" tabindex="-1"></a><span class="fu">nrow</span>(result)</span>
+<span id="cb15-16"><a href="#cb15-16" tabindex="-1"></a>cols <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">&quot;Description&quot;</span>, <span class="st">&quot;GeneRatio&quot;</span>, <span class="st">&quot;BgRatio&quot;</span>, <span class="st">&quot;FoldEnrichment&quot;</span>, <span class="st">&quot;p.adjust&quot;</span>)</span>
+<span id="cb15-17"><a href="#cb15-17" tabindex="-1"></a>result[<span class="fu">order</span>(result<span class="sc">$</span>p.adjust), cols]</span></code></pre></div>
+<pre><code>#&gt;                                description      gene
+#&gt; 1 Path:ath00010 Glycolysis/Gluconeogenesis AT1G01090
+#&gt; 2 Path:ath00010 Glycolysis/Gluconeogenesis AT1G09780
+#&gt; 3 Path:ath00010 Glycolysis/Gluconeogenesis AT1G09870
+#&gt; 4 Path:ath00010 Glycolysis/Gluconeogenesis AT1G12000
+#&gt; 5 Path:ath00010 Glycolysis/Gluconeogenesis AT1G13440
+#&gt; 6 Path:ath00010 Glycolysis/Gluconeogenesis AT1G16300
+#&gt; [1] 7
+#&gt;                                                          Description GeneRatio
+#&gt; 1                               Path:ath00941 Flavonoid biosynthesis      9/17
+#&gt; 2                Path:ath01110 Biosynthesis of secondary metabolites     14/17
+#&gt; 3                         Path:ath00940 Phenylpropanoid biosynthesis      5/17
+#&gt; 4  Path:ath00130 Ubiquinone and other terpenoid-quinone biosynthesis      3/17
+#&gt; 5                             Path:ath00360 Phenylalanine metabolism      2/17
+#&gt; 6                               Path:ath04712 Circadian rhythm-plant      2/17
+#&gt; 7 Path:ath00945 Stilbenoid diarylheptanoid and gingerol biosynthesis      1/17
+#&gt;     BgRatio FoldEnrichment     p.adjust
+#&gt; 1   25/6133     129.875294 1.304261e-17
+#&gt; 2 1339/6133       3.771998 8.245741e-07
+#&gt; 3  127/6133      14.203335 5.350663e-05
+#&gt; 4   40/6133      27.057353 3.691798e-04
+#&gt; 5   33/6133      21.864528 6.535077e-03
+#&gt; 6   43/6133      16.779754 9.163371e-03
+#&gt; 7    9/6133      40.084967 3.174186e-02</code></pre>
+<p>A pathway with a high <code>FoldEnrichment</code> and a small
+adjusted p-value is enriched in the gene list. Very large gene sets,
+e.g. general metabolic pathways, can be significant with a small
+<code>FoldEnrichment</code>; a smaller <code>maxGSSize</code> removes
+them.</p>
+<p>A lollipop chart shows the result at a glance. FDR is the adjusted
+p-value.</p>
+<div class="sourceCode" id="cb17"><pre class="sourceCode r"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" tabindex="-1"></a><span class="fu">library</span>(ggplot2)</span>
+<span id="cb17-2"><a href="#cb17-2" tabindex="-1"></a>result<span class="sc">$</span>Pathway <span class="ot">&lt;-</span> <span class="fu">sub</span>(<span class="st">&quot;^[^ ]+ &quot;</span>, <span class="st">&quot;&quot;</span>, result<span class="sc">$</span>Description)   <span class="co"># drop the ID</span></span>
+<span id="cb17-3"><a href="#cb17-3" tabindex="-1"></a>result<span class="sc">$</span>Pathway <span class="ot">&lt;-</span> <span class="fu">reorder</span>(result<span class="sc">$</span>Pathway, result<span class="sc">$</span>FoldEnrichment)</span>
+<span id="cb17-4"><a href="#cb17-4" tabindex="-1"></a><span class="fu">ggplot</span>(result, <span class="fu">aes</span>(FoldEnrichment, Pathway, <span class="at">color =</span> <span class="sc">-</span><span class="fu">log10</span>(p.adjust))) <span class="sc">+</span></span>
+<span id="cb17-5"><a href="#cb17-5" tabindex="-1"></a>  <span class="fu">geom_segment</span>(<span class="fu">aes</span>(<span class="at">x =</span> <span class="dv">0</span>, <span class="at">xend =</span> FoldEnrichment, <span class="at">yend =</span> Pathway),</span>
+<span id="cb17-6"><a href="#cb17-6" tabindex="-1"></a>               <span class="at">linewidth =</span> <span class="dv">1</span>) <span class="sc">+</span></span>
+<span id="cb17-7"><a href="#cb17-7" tabindex="-1"></a>  <span class="fu">geom_point</span>(<span class="fu">aes</span>(<span class="at">size =</span> Count)) <span class="sc">+</span></span>
+<span id="cb17-8"><a href="#cb17-8" tabindex="-1"></a>  <span class="fu">scale_color_gradient</span>(<span class="at">low =</span> <span class="st">&quot;blue&quot;</span>, <span class="at">high =</span> <span class="st">&quot;red&quot;</span>) <span class="sc">+</span></span>
+<span id="cb17-9"><a href="#cb17-9" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">&quot;Fold Enrichment&quot;</span>, <span class="at">y =</span> <span class="cn">NULL</span>, <span class="at">size =</span> <span class="st">&quot;Number of genes&quot;</span>,</span>
+<span id="cb17-10"><a href="#cb17-10" tabindex="-1"></a>       <span class="at">color =</span> <span class="st">&quot;-log10(FDR)&quot;</span>)</span></code></pre></div>
+<p><img role="img" aria-label="Lollipop chart of the KEGG pathways enriched in arabidopsis_genes" src="data:image/png;base64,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" alt="Lollipop chart of the KEGG pathways enriched in arabidopsis_genes" /></p>
 </div>
 
 

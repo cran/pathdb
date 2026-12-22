@@ -2,7 +2,7 @@
 title: "Pathway Enrichment Analysis"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{path-enrichment}
+  %\VignetteIndexEntry{Pathway Enrichment Analysis}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -16,164 +16,253 @@ knitr::opts_chunk$set(
 
 ## Introduction
 
-Pathway enrichment analysis is a vital step in understanding the biological relevance of differential expression results. By mapping significant genes to known functional categories, researchers can gain insights into the cellular processes and pathways affected by their experimental conditions. 
+This vignette shows pathway enrichment analysis with pathdb and the clusterProfiler package, in two parts:
 
-In this vignette, we will explore how to perform pathway enrichment analysis using the `pathdb` package in conjunction with the popular `clusterProfiler` package. We will utilize a sample dataset, `hypoxia_deseq`, which contains differential expression results comparing treatment under hypoxic conditions.
+1. **Analysis of read counts**: from the raw read counts `hypoxia_reads` (Human glioblastoma stem-like cells under hypoxia, MRS1220 vs. vehicle, two samples each), we find the differentially expressed genes and test them with over-representation analysis (ORA) and gene set enrichment analysis (GSEA).
+2. **Analysis of a gene list**: we test `arabidopsis_genes`, 20 Arabidopsis genes, with ORA and plot the result.
 
-First, let's load the required packages and the example dataset.
+Steps that need a species database or DESeq2 are not run when this vignette is built; their stored results are shown instead. The enrichment itself does run: it uses the example data `hypoxia_deseq` (differentially expressed genes) and `hypoxia_GOBP` (gene sets), so you can repeat it without a download. All steps, from raw read counts to ORA and GSEA, are also in one block in the example of `?get_DEG`.
 
 ```{r setup, message=FALSE, warning=FALSE}
 library(pathdb)
-library(clusterProfiler)
-library(dplyr)
-
-# Preview the first few rows
-head(hypoxia_deseq)
+# BiocManager::install(c("DESeq2", "clusterProfiler"))
 ```
 
-## Identifying Differentially Expressed Genes (DEGs)
+## Part 1: Analysis of Read Counts
 
-Before performing pathway enrichment, we need to classify our genes based on their expression changes. We typically label genes as "UP" regulated, "DOWN" regulated, or "NO" significant change based on their fold change (`log2FoldChange`) and adjusted p-value (`padj`).
+### Preparing the Read Counts
 
-We apply a strict threshold to identify significant genes, such as an adjusted p-value of less than 0.05.
-
-```{r define_deg}
-# Define up- and down- regulation based on LFC and padj
-df <- hypoxia_deseq |>
-  as.data.frame() |>
-  mutate(diffexp = case_when(
-    log2FoldChange > 0 & padj < 0.05 ~ "UP",
-    log2FoldChange < 0 & padj < 0.05 ~ "DOWN",
-    TRUE ~ "NO" # using TRUE as catch-all for padj >= 0.1 or NA
-  ))
-
-# Filter out non-significant or missing adjusted p-value genes
-df <- df[df$diffexp != "NO" & !is.na(df$diffexp), ]
+```{r data}
+head(hypoxia_reads)
 ```
 
-Next, to ensure our gene IDs match the standard format expected by the `pathdb` database, we can use the `convert_id()` function. Here our species of interest is human (Species ID: 96).
+As in iDEP, we first convert the gene IDs and then clean the read counts.
+
+`convert_id()` converts the gene symbols to Ensembl IDs, the IDs of the pathway database, using the dataset name of the species from `search_species()`. As in iDEP, rows of the same gene are summed, and genes that cannot be converted keep their own IDs (see `?convert_id`).
+
+```{r org_dataset}
+org_dataset <- "hsapiens_gene_ensembl"   # Human, from search_species("Human")
+```
 
 ```{r convert_ids, eval=FALSE}
-# Convert ids to Ensembl format to ensure compatibility
-df <- convert_id(
-  genes = rownames(df),
-  data = df,
-  species_id = 96
+counts <- convert_id(
+  genes = rownames(hypoxia_reads),
+  data = hypoxia_reads,
+  org_dataset = org_dataset,
+  keep_unmatched = TRUE  # default; FALSE removes unconverted genes
 )
 ```
 
-To facilitate enrichment analysis on both up- and down-regulated genes separately, we split our data frame into a list.
-
-```{r split_lists}
-# Split into up or down groups in a list
-deg_results_list <- split(df, df$diffexp)
+```{r convert_load, echo = FALSE}
+counts <- pathdb:::conversion_data
 ```
 
-## Preparing the TERM2GENE Mapping
+`process_data()` then replaces missing values (`missing_value`) and removes genes with very few reads: a gene is kept if it has at least `min_cpm` counts per million in at least `n_min_samples` samples.
 
-The `clusterProfiler` function `enricher` requires background annotation data that maps pathway categories (TERMs) to gene IDs (GENEs). With the `pathdb` package, fetching this information is streamlined using the `T2G_prep()` function.
+```{r process}
+counts <- process_data(
+  data = counts,
+  missing_value = "geneMedian",
+  min_cpm = 0.5,
+  n_min_samples = 2
+)
+dim(counts)
+# converted to Ensembl IDs; the others keep their own IDs
+sum(grepl("^ENSG", rownames(counts)))
+```
 
-We will extract the KEGG pathways mapping for all the genes in our original `hypoxia_deseq` dataset, which acts as our background universe. This feature of `pathdb` is especially versatile, as one can use a vector of pathway database names, e.g. `c("KEGG", "GOBP", "GOCC")`. In this way, we can check databases in one function call, rather than pulling from KEGG, GO, and other databases separately.
+### Identifying Differentially Expressed Genes (DEGs)
+
+`get_DEG()` compares two groups of samples using DESeq2: the other group against the reference group (`ref`). Without `groups`, the groups are the column names without the replicate number; without `ref`, the reference is the group of the first sample.
+
+The result has the columns of `DESeq2::results()`; we use the fold change (`log2FoldChange`) and the adjusted p-value (`padj`). By default (`independent_filtering = TRUE`, as in DESeq2), genes with very low counts get no adjusted p-value, which gives more power to the others. With `FALSE`, the p-values of all genes are adjusted, which usually gives fewer significant genes; this matches iDEP with "Independent filtering of lower counts" unchecked.
+
+```{r deseq, eval = FALSE}
+deg <- get_DEG(
+  counts,
+  groups = c("MRS1220", "MRS1220", "vehicle", "vehicle"),
+  ref = "vehicle",
+  independent_filtering = TRUE  # default; FALSE adjusts the p-values of all genes
+)
+#> MRS1220 vs vehicle: 147 genes with adjusted p-value < 0.05 (89 up, 58 down)
+```
+
+The result is the example data `hypoxia_deseq`, which we use from here on:
+
+```{r deseq_load}
+deg <- hypoxia_deseq
+head(deg)
+```
+
+The significant genes have an adjusted p-value below 0.05; genes without one (`NA`) are not significant. We test the up-regulated genes (positive `log2FoldChange`) and the down-regulated genes separately, so we make one list of each.
+
+```{r deg_lists}
+sig <- deg[which(deg$padj < 0.05), ]
+deg_lists <- list(UP = rownames(sig)[sig$log2FoldChange > 0],
+                  DOWN = rownames(sig)[sig$log2FoldChange < 0])
+lengths(deg_lists)
+```
+
+### Preparing the Gene Sets
+
+The clusterProfiler functions `enricher()` and `GSEA()` need gene sets in TERM2GENE format: one row per pathway (TERM) and gene (GENE). `T2G_prep()` makes them from the pathdb database.
+
+Giving all measured genes in `genes` keeps only the genes that could have been detected, which makes them the background. Without `genes`, all genes of the species are used. Here we use GO Biological Process (`"GOBP"`, the default); `category` can also be several categories, e.g. `c("KEGG", "GOBP")`, and `path_categories(org_dataset)` lists them all.
 
 ```{r t2g_prep, eval = FALSE}
 bg_genes <- T2G_prep(
-  species_id = 96,
-  category = c("KEGG"),
-  genes = rownames(hypoxia_deseq)
+  org_dataset = org_dataset,
+  category = "GOBP",
+  genes = rownames(deg)
 )
 ```
 
-```{r t2g_load, echo=FALSE}
-bg_genes <- hypoxia_T2G
+The result is the example data `hypoxia_GOBP`:
+
+```{r t2g_load}
+bg_genes <- hypoxia_GOBP
+head(bg_genes)
+# number of gene sets and of gene-set/gene pairs
+c(pathways = length(unique(bg_genes$description)), pairs = nrow(bg_genes))
 ```
 
+```{r no_cp, echo = FALSE, results = "asis", eval = !requireNamespace("clusterProfiler", quietly = TRUE)}
+cat("*The package clusterProfiler is not installed, so the ORA and GSEA",
+    "below were not run when this vignette was built.*
+")
+```
 
-## Over-Representation Analysis (ORA)
+### Over-Representation Analysis (ORA)
 
-With our gene lists and background annotation ready, we can perform an Over-Representation Analysis (ORA). ORA determines whether known pathways (biological functions or processes) are over-represented (enriched) in an experimentally-derived gene list, such as our lists of up- and down-regulated genes.
+ORA tests whether pathways are over-represented (enriched) in a gene list, such as our lists of up- and down-regulated genes.
 
-We apply the `enricher()` function to both the "UP" and "DOWN" gene lists. We also set some cutoffs to ensure our results are robust.
+We run `enricher()` on both lists, with all measured genes as the background (`universe`). `minGSSize` and `maxGSSize` limit the size of the gene sets that are tested. clusterProfiler counts only the genes in the background; iDEP and ShinyGO count all genes of the genome, so the same limits remove more gene sets there.
 
-```{r run_ora}
-padj_cutoff <- 0.1
-genecount_cutoff <- 5
+`as.data.frame()` gives the significant pathways: p-value and adjusted p-value below `pvalueCutoff`, and q-value below `qvalueCutoff` (default 0.2). We sort them by adjusted p-value.
 
-# Apply enricher across Up/Down lists
-res <- lapply(names(deg_results_list), function(direction) {
-  enricher(
-    gene = rownames(deg_results_list[[direction]]),
-    pvalueCutoff = 0.05,
-    TERM2GENE = bg_genes
+```{r run_ora, eval = requireNamespace("clusterProfiler", quietly = TRUE)}
+res <- lapply(deg_lists, function(genes) {
+  clusterProfiler::enricher(
+    gene = genes,
+    TERM2GENE = bg_genes,
+    universe = rownames(deg),
+    pvalueCutoff = 0.1,
+    minGSSize = 5,
+    maxGSSize = 2000
   )
 })
 
-# Name the lists according to regulation
-names(res) <- names(deg_results_list)
-```
-
-After performing enrichment, we can format and filter our results. It's often helpful to combine the "UP" and "DOWN" results into a single data frame and transform the p-values for easier visualization.
-
-```{r format_results}
-# Bind results by row
-res_df <- lapply(names(res), function(x) {
-  res_chunk <- res[[x]]@result
-  res_chunk$diffexp <- x # Keep track of the regulation direction
-  return(res_chunk)
+# Significant pathways of each direction, by adjusted p-value
+ora <- lapply(res, function(x) {
+  result <- as.data.frame(x)
+  rownames(result) <- NULL
+  result[order(result$p.adjust), ]
 })
-res_df <- do.call(rbind, res_df)
+sapply(ora, nrow)
 
-# Filter rows that meet our significance and count standards
-target_pws <- res_df$p.adjust < padj_cutoff & res_df$Count > genecount_cutoff
-
-# Filter and select top terms
-res_sig <- res_df[target_pws, ] |>
-  arrange(p.adjust) |>
-  group_by(diffexp) |>
-  slice_head(n = 20) |> # get up to 20 top pathways per direction
-  ungroup()
-
-# View enriched pathways for UP-regulated genes
-res_up <- res_sig |> filter(diffexp == "UP")
-head(res_up[, c("GeneRatio", "FoldEnrichment", "p.adjust")])
-# View enriched pathways for DOWN-regulated genes
-res_down <- res_sig |> filter(diffexp == "DOWN")
-head(res_up[, c("GeneRatio", "FoldEnrichment", "p.adjust")])
+cols <- c("Description", "GeneRatio", "BgRatio", "FoldEnrichment", "p.adjust")
+head(ora$UP[, cols])
+head(ora$DOWN[, cols])
 ```
 
-## Gene Set Enrichment Analysis (GSEA)
+`GeneRatio` is the number of significant genes in the pathway out of all significant genes with a pathway; `BgRatio` is the same for the background; `FoldEnrichment` is their ratio.
 
-Unlike ORA, which primarily relies on an artificial threshold to define a "significant" gene list, Gene Set Enrichment Analysis (GSEA) uses all the genes from your experiment. It determines whether members of a pathway tend to occur toward the top (or bottom) of a ranked gene list.
+### Gene Set Enrichment Analysis (GSEA)
 
-To perform GSEA, we must rank all valid genes. One typical approach is to calculate a metric based on the fold change and the significance level. However, a simpler metric is often the `log2FoldChange` itself. 
+ORA needs a threshold to define the significant genes; GSEA uses all genes. It tests whether the genes of a pathway tend to be at the top (positive `NES`) or bottom (negative `NES`) of a ranked gene list.
+
+We rank the genes by `log2FoldChange`, as iDEP does. The DESeq2 Wald statistic (`stat`) is an alternative that gives less weight to the noisy fold changes of genes with few reads.
 
 ```{r gsea_prep}
-# Create a ranked geneList
-geneList <- setNames(
-  object = hypoxia_deseq$log2FoldChange,
-  nm = rownames(hypoxia_deseq)
-)
-
-# Order the list from highest to lowest
-geneList <- sort(geneList, decreasing = TRUE)
+geneList <- setNames(deg$log2FoldChange, rownames(deg))
+geneList <- sort(geneList[!is.na(geneList)], decreasing = TRUE)
+head(geneList)
 ```
 
-With the ranked `geneList`, we can run the `GSEA()` function from clusterProfiler. We will utilize the same background mapping (`bg_genes`) downloaded earlier.
+We run `GSEA()` with the same gene sets as ORA. GSEA uses random permutations, so `set.seed()` and `seed = TRUE` make the result reproducible. The warnings of `GSEA()` are hidden here; they change only a few borderline pathways.
 
-```{r run_gsea, warning=FALSE}
-# Execute GSEA
-gsea <- GSEA(
+```{r run_gsea, eval = requireNamespace("clusterProfiler", quietly = TRUE), warning = FALSE, message = FALSE}
+set.seed(1)
+gsea <- clusterProfiler::GSEA(
   geneList = geneList,
   TERM2GENE = bg_genes,
-  pvalueCutoff = 0.05,
+  pvalueCutoff = 0.1,
+  minGSSize = 5,
+  maxGSSize = 2000,
+  seed = TRUE
+)
+
+# Significant pathways, by adjusted p-value
+gsea_res <- as.data.frame(gsea)
+rownames(gsea_res) <- NULL
+nrow(gsea_res)
+head(gsea_res[order(gsea_res$p.adjust),
+              c("Description", "enrichmentScore", "setSize", "NES", "p.adjust")])
+```
+
+ORA and GSEA give complementary views: ORA looks only at the significant genes, GSEA at the ranking of all genes.
+
+## Part 2: Analysis of a Gene List
+
+Often we only have a list of genes, not read counts. The example gene list `arabidopsis_genes` has 20 *Arabidopsis thaliana* genes (TAIR IDs) of flavonoid biosynthesis. Its dataset name, `"athaliana_eg_gene"` (TAIR10, Ensembl Plants), comes from `search_species("arabidopsis thaliana")`.
+
+```{r arab_list}
+arabidopsis_genes
+```
+
+We make KEGG gene sets with `T2G_prep()` and test the list with `enricher()`, with the same settings as above. Here we leave out `universe`, so all genes in the gene sets are the background. For a list from an experiment, give the measured genes as `universe`, as in the ORA above.
+
+```{r arab_ora, eval = FALSE}
+kegg_sets <- T2G_prep(org_dataset = "athaliana_eg_gene", category = "KEGG")
+head(kegg_sets)
+
+ora <- clusterProfiler::enricher(
+  gene = arabidopsis_genes,
+  TERM2GENE = kegg_sets,
+  pvalueCutoff = 0.1,
+  minGSSize = 5,
   maxGSSize = 2000
 )
 
-# Extract and filter top results
-gsea_res <- gsea@result |>
-  arrange(p.adjust) |>
-  slice(1:20)
-
-head(gsea_res[, c("setSize", "enrichmentScore", "NES", "p.adjust")])
+# Significant pathways, by adjusted p-value
+result <- as.data.frame(ora)
+rownames(result) <- NULL
+nrow(result)
+cols <- c("Description", "GeneRatio", "BgRatio", "FoldEnrichment", "p.adjust")
+result[order(result$p.adjust), cols]
 ```
 
-By leveraging both ORA and GSEA, we can obtain complementary perspectives on the functional changes induced by our experimental conditions. The `pathdb` functions help seamlessly bridge basic count/results data with advanced pathway analysis libraries.
+```{r arab_ora_show, echo = FALSE}
+pathdb:::arab_sets
+nrow(pathdb:::arab_ora_p01)
+pathdb:::arab_ora_p01
+```
+
+A pathway with a high `FoldEnrichment` and a small adjusted p-value is enriched in the gene list. Very large gene sets, e.g. general metabolic pathways, can be significant with a small `FoldEnrichment`; a smaller `maxGSSize` removes them.
+
+A lollipop chart shows the result at a glance. FDR is the adjusted p-value.
+
+```{r arab_result, echo = FALSE}
+# stored result of the enrichment above; Count is the first number of GeneRatio
+result <- pathdb:::arab_ora_p01
+result$Count <- as.integer(sub("/.*", "", result$GeneRatio))
+```
+
+```{r no_ggplot, echo = FALSE, results = "asis", eval = !requireNamespace("ggplot2", quietly = TRUE)}
+cat("*The package ggplot2 is not installed, so the chart below was not",
+    "drawn when this vignette was built.*
+")
+```
+
+```{r lollipop, eval = requireNamespace("ggplot2", quietly = TRUE), fig.width = 7, fig.height = 3.5, fig.alt = "Lollipop chart of the KEGG pathways enriched in arabidopsis_genes"}
+library(ggplot2)
+result$Pathway <- sub("^[^ ]+ ", "", result$Description)   # drop the ID
+result$Pathway <- reorder(result$Pathway, result$FoldEnrichment)
+ggplot(result, aes(FoldEnrichment, Pathway, color = -log10(p.adjust))) +
+  geom_segment(aes(x = 0, xend = FoldEnrichment, yend = Pathway),
+               linewidth = 1) +
+  geom_point(aes(size = Count)) +
+  scale_color_gradient(low = "blue", high = "red") +
+  labs(x = "Fold Enrichment", y = NULL, size = "Number of genes",
+       color = "-log10(FDR)")
+```

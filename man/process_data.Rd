@@ -2,7 +2,7 @@
 % Please edit documentation in R/process_data.R
 \name{process_data}
 \alias{process_data}
-\title{Process Gene Expression Data}
+\title{Clean RNA-seq Read Counts}
 \usage{
 process_data(
   data,
@@ -13,53 +13,69 @@ process_data(
 )
 }
 \arguments{
-\item{data}{A numeric matrix or data frame (> 1 columns) of gene expression
-counts.}
+\item{data}{Numeric matrix or data frame of raw read counts: one row per
+gene and one column per sample (at least two), like \code{hypoxia_reads}.}
 
-\item{missing_value}{Character. Method to handle missing values. Options:
-\itemize{
-\item \code{"geneMedian"}: Impute using the median expression of the gene across
-samples.
-\item \code{"treatAsZero"}: Replace NAs with 0.
-\item \code{"groupMedian"}: Impute using the median of the sample group
-(detected from colnames).
-}}
+\item{missing_value}{Character. How to replace missing values:
+\code{"geneMedian"} (default; median of the gene), \code{"treatAsZero"} (zero)
+or \code{"groupMedian"} (median of the gene in its sample group, taken from
+the column names).}
 
-\item{min_cpm}{Numeric. Minimum counts per million threshold for filtering
-genes.}
+\item{min_cpm}{Numeric. Minimum counts per million.}
 
-\item{n_min_samples}{Numeric. Minimum number of samples that must meet
-the \code{min_cpm} threshold for a gene to be retained.}
+\item{n_min_samples}{Numeric. Minimum number of samples that reach
+\code{min_cpm}.}
 
-\item{rescale}{Logical. TRUE allows for rescaling if values are exceedingly
-large.}
+\item{rescale}{Logical. If \code{TRUE} and some counts exceed 2 billion,
+divide all counts by a common factor.}
 }
 \value{
-The processed and transformed data matrix.
+A numeric matrix of whole-number counts, with genes in rows
+(most variable first) and samples in columns.
 }
 \description{
-Performs pre-processing, missing value imputation, filtering, and
-transformation on gene expression count data.
+Prepares raw RNA-seq read counts for differential expression analysis,
+for example with DESeq2. The steps are:
+\enumerate{
+\item If \code{data} has one character column, use it as row names (gene IDs).
+\item Replace missing values (see \code{missing_value}).
+\item Round the counts to whole numbers.
+\item Remove genes with low counts: a gene is kept if its counts per
+million (CPM) are at least \code{min_cpm} in at least \code{n_min_samples}
+samples. A message tells how many genes are kept and removed.
+\item If \code{rescale = TRUE} and some counts exceed 2 billion, divide all
+counts by a common factor.
+\item Sort the genes from most to least variable (standard deviation).
+}
+}
+\details{
+The counts are not normalized or log-transformed. If a sample has only
+zeros, steps 4 and 5 are skipped.
+
+As in iDEP, convert the gene IDs with \code{\link[=convert_id]{convert_id()}} first and then clean
+the converted counts, so that rows of the same gene are combined before
+genes with low counts are removed.
 }
 \examples{
-# Check example data
-summary(pathdb::hypoxia_reads)
-nrow(pathdb::hypoxia_reads)
+# Raw read counts of the example data: genes in rows, 4 samples
+dim(hypoxia_reads)
 
-# YOU decide how your data is transformed.
-# Here, we want to:
-# Replace missing values with median
-# Set minimum counts-per-million of 0.4
-# Meet CPM threshold in 2 samples
-# Keep raw counts
-
-hypox_filtered <- process_data(data = pathdb::hypoxia_reads,
-                               missing_value = "geneMedian",
-                               min_cpm = 0.4,
-                               n_min_samples = 2)
-
-# Check filtered data
-summary(hypox_filtered)
-nrow(hypox_filtered)
-
+# Keep the genes with at least 0.5 counts per million in at least
+# 2 samples
+counts <- process_data(data = hypoxia_reads,
+                       missing_value = "geneMedian",
+                       min_cpm = 0.5,
+                       n_min_samples = 2)
+dim(counts)
+head(counts)
 }
+\seealso{
+The example of \code{\link[=get_DEG]{get_DEG()}} uses this function in the
+whole analysis of a data frame.
+
+Other enrichment:
+\code{\link[=T2G_prep]{T2G_prep()}},
+\code{\link[=convert_id]{convert_id()}},
+\code{\link[=get_DEG]{get_DEG()}}
+}
+\concept{enrichment}

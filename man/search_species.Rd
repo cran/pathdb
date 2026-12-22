@@ -2,40 +2,70 @@
 % Please edit documentation in R/search_species.R
 \name{search_species}
 \alias{search_species}
-\title{Search for Species by Name}
+\title{Find a Species and Its Dataset Name}
 \usage{
 search_species(query, name_type = "all")
 }
 \arguments{
-\item{query}{Character. The species name, partial name, or ID to search for.}
+\item{query}{Character or number. A species name or the start of one, a
+dataset name, or an NCBI taxonomy ID, e.g. \code{"Human"}, \code{"homo"},
+\code{"hsapiens"} or \code{9606}.}
 
-\item{name_type}{Character. The type of name to search against. Options:
-\itemize{
-\item \code{"all"}: Default. Searches both primary and academic names.
-\item \code{"academic"}: Scientific name. (note: not available for all species)
-\item \code{"primary"}: Primary name in database (common name or academic).
-\item \code{"id"}: Exact species ID match.
-}}
+\item{name_type}{Character. The names to search: \code{"all"} (default:
+common name, scientific name, dataset name and taxonomy ID),
+\code{"primary"} (common name) or \code{"academic"} (scientific name).
+\code{"id"} (deprecated) finds a species by its species ID of pathdb 0.1.0.}
 }
 \value{
-A data frame containing information for all matching species.
-Throws an error if no species are found.
+A data frame with one row per species found, or \code{NULL} with a
+message if none is found:
+\describe{
+\item{org_dataset}{Dataset name, used by the other pathdb functions.}
+\item{name}{Species name and genome version.}
+\item{taxon_id}{NCBI taxonomy ID.}
+\item{academicName}{Scientific name.}
+\item{group}{Data source, e.g. ENSEMBL, EnsemblPlants, NCBI or
+STRINGv12.0.}
+\item{id}{Only with release data113
+(\code{options(pathdb.db_version = "data113")}): the species ID of
+pathdb 0.1.0, so that code written for 0.1.0 still runs. Species
+IDs are deprecated; see \link{pathdb-deprecated}.}
+}
 }
 \description{
-Searches the organism database for species matching a query string.
+Finds species by name, dataset name, or NCBI taxonomy ID and returns
+their dataset names. The other pathdb functions identify a species by its dataset name.
+}
+\details{
+Names are matched in small or capital letters at the start of a word, so
+\code{"homo"} finds \emph{Homo sapiens} but not \emph{Trichomonas}. A number is matched
+against the NCBI taxonomy ID.
+
+A species is often available from several sources (Ensembl, NCBI,
+STRING-db), and a name can match several species. Rows whose name is
+exactly the search word are listed first; use the \code{name} and \code{group} columns to choose a row.
+
+Dataset names generally stay the same between database releases; the
+species IDs used by pathdb 0.1.0 do not (see \link{pathdb-deprecated}).
 }
 \examples{
 \dontshow{if (interactive() && curl::has_internet()) withAutoprint(\{ # examplesIf}
-# Search all names for "Human"
-search_species(query = "Human", name_type = "all")
+# Common name, in small or capital letters
+search_species("human")
+search_species("Mouse")
 
-# Search primary names for "Human"
-search_species(query = "Human", name_type = "primary")
+# Scientific name, or its first word
+search_species("Homo")
+search_species("arabidopsis thaliana")
 
-# Search academic names for "Homo sapiens"
-search_species(query = "Homo sapiens", name_type = "academic")
+# NCBI taxonomy ID
+search_species(9606)     # Human
+search_species("7955")   # Zebrafish
 
-# Search by species ID
-search_species(query = 96, name_type = "id")
+# Pick a row and use its org_dataset in the next steps
+org_dataset <- "hsapiens_gene_ensembl"
+# list_tables(org_dataset)
+# get_genes(org_dataset)
 \dontshow{\}) # examplesIf}
 }
+\concept{species}

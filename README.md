@@ -1,24 +1,27 @@
 # pathdb <a href="https://aidanfred24.github.io/pathdb/"><img src="man/figures/logo.png" align="right" height="127" alt="pathdb website" /></a>
 
-**pathdb** is an R package designed to facilitate access to the South Dakota State University (SDSU) bioinformatics database (used in [iDEP](https://bioinformatics.sdstate.edu/idep/)) and perform essential data preparation tasks for gene expression analysis.
+**pathdb** is an R package designed to facilitate access to the bioinformatics database of [iDEP](https://bioinformatics.sdstate.edu/idep/) and [ShinyGO](https://bioinformatics.sdstate.edu/go/), and to perform essential data preparation tasks for gene expression analysis.
 
 It allows users to seamlessly retrieve species-specific gene and pathway information and process RNA-Seq data for downstream analysis using standard Bioconductor workflows.
 
 ## Installation
 
-You can install the development version of pathdb from GitHub:
-
 ```r
+# From CRAN
+install.packages("pathdb")
+
+# Development version from GitHub, with the vignettes
 # install.packages("remotes")
-remotes::install_github("aidanfred24/pathdb")
+remotes::install_github("aidanfred24/pathdb", build_vignettes = TRUE)
 ```
 
 ## Core Features
 
-- **Centralized Database Access**: Connect directly to the SDSU bioinformatics database to fetch comprehensive gene and pathway data.
+- **Centralized Database Access**: Fetch gene and pathway data for about 15,800 species. Each species database is downloaded the first time it is used and kept for later use.
 - **Species Identification**: Quickly determine if your organism of interest is supported using various search queries (common names, scientific names).
 - **ID Standardization**: Convert gene identifiers into standard Ensembl formats to ensure compatibility with differential expression or pathway enrichment analysis tools.
-- **Data Pre-processing**: Clean and transform raw RNA-Seq count matrices (e.g., handling missing values, filtering low counts, etc.) for differential expression analysis.
+- **Data Pre-processing**: Clean raw RNA-Seq read counts (missing values, low counts) for differential expression analysis.
+- **Enrichment Analysis**: Identify differentially expressed genes and prepare pathway gene sets for enrichment analysis with standard Bioconductor tools (DESeq2, clusterProfiler).
 
 ## Quick Overview
 
@@ -27,16 +30,15 @@ Instead of walking through a complete data analysis pipeline (which you can find
 ```r
 library(pathdb)
 
-# 1. Check if your species is supported
-species_info <- search_species(query = "Human", name_type = "primary")
-human_id <- species_info$id[1] # ID is 96
+# 1. Check if your species is supported and get its dataset name
+search_species("Human")
+org_dataset <- "hsapiens_gene_ensembl"   # Dataset for Human from Ensembl
 
 # 2. Standardize gene IDs in your expression data
-data(hypoxia_reads)
 clean_data <- convert_id(
   genes = rownames(hypoxia_reads),
   data = hypoxia_reads,
-  species_id = human_id
+  org_dataset = org_dataset
 )
 
 # 3. Process data for downstream analysis
@@ -44,11 +46,12 @@ processed_data <- process_data(
   data = clean_data,
   missing_value = "geneMedian",
   min_cpm = 0.5,
+  n_min_samples = 2
 )
 
 # 4. Retrieve pathways for your genes of interest
 pathways <- get_pathways(
-  species_id = human_id,
+  org_dataset = org_dataset,
   genes = rownames(processed_data),
   category = "GOBP"
 )
@@ -56,12 +59,14 @@ pathways <- get_pathways(
 
 ## Vignettes and Documentation
 
-For detailed, step-by-step tutorials on how to fully utilize `pathdb`, please refer to the package vignettes:
+For detailed, step-by-step tutorials on how to fully utilize pathdb, please refer to the package vignettes:
 
 - **Database Access and Preparation**: `vignette("data-access", package = "pathdb")`
 - **Pathway Enrichment Analysis**: `vignette("path-enrichment", package = "pathdb")`
+- **Code written for pathdb 0.1.0**: species IDs (`species_id = 96`) and `path_filter()` still work but are deprecated; `connect_database()` now takes a dataset name; see `?pathdb-deprecated` and `NEWS.md`.
 
 ## Requirements
 
 *   R >= 4.1.0
-*   **Imports**: `DBI`, `dplyr`, `edgeR`, `R.utils`, `RSQLite`, `stats`, `utils`, `tools`
+*   **Imports**: `DBI`, `dplyr`, `R.utils`, `RSQLite`, `stats`, `utils`, `tools`
+*   **For enrichment analysis** (Bioconductor): `DESeq2`, `clusterProfiler`

@@ -2,23 +2,46 @@
 % Please edit documentation in R/list_tables.R
 \name{list_tables}
 \alias{list_tables}
-\title{List Table Options}
+\title{List the Tables of a Species Database}
 \usage{
-list_tables(species_id = NULL)
+list_tables(org_dataset = NULL, species_id = NULL)
 }
 \arguments{
-\item{species_id}{Numeric. The selected species ID.
-If \code{NULL}, loads the general organism info database.}
+\item{org_dataset}{Character. Dataset name of the species from
+\code{\link[=search_species]{search_species()}}, e.g. \code{"hsapiens_gene_ensembl"} (Human). If \code{NULL}
+(default), the tables of the species list (as in pathdb 0.1.0).}
+
+\item{species_id}{Deprecated. Species ID of pathdb 0.1.0, e.g. \code{96} for
+Human; use \code{org_dataset} instead (see "Species IDs" in
+\link{pathdb-deprecated}).}
 }
 \value{
-A character vector of table names available in the database connection.
+A character vector of table names. Not all species have the
+same tables; for example, \code{source} exists only for some species.
 }
 \description{
-Lists all available tables within the database for a specific species.
+Lists the tables in the database of a species. The tables are described
+in \code{\link[=get_table]{get_table()}}.
 }
 \examples{
 \dontshow{if (interactive() && curl::has_internet()) withAutoprint(\{ # examplesIf}
-# List all tables available for species 99 (Indian Cobra)
-list_tables(species_id = 99)
+# Dataset name of Human, from search_species("Human")
+org_dataset <- "hsapiens_gene_ensembl"
+
+# Tables of the Human database
+list_tables(org_dataset)
+
+# The source table (origin and version of the pathway data, see
+# get_table()) exists only for some species:
+# Human has one, the Indian cobra has not
+"source" \%in\% list_tables(org_dataset)
+"source" \%in\% list_tables("nnaja_gene_ensembl")
 \dontshow{\}) # examplesIf}
 }
+\seealso{
+Other database access:
+\code{\link[=connect_database]{connect_database()}},
+\code{\link[=get_table]{get_table()}},
+\code{\link[=pathdb_cache]{pathdb_cache()}}
+}
+\concept{database access}

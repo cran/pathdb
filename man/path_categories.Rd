@@ -2,25 +2,47 @@
 % Please edit documentation in R/path_categories.R
 \name{path_categories}
 \alias{path_categories}
-\title{Retrieve Pathway Categories}
+\title{List the Pathway Categories of a Species}
 \usage{
-path_categories(species_id = NULL)
+path_categories(org_dataset = NULL, species_id = NULL)
 }
 \arguments{
-\item{species_id}{Numeric. The ID of a desired species from database, found
-using \code{srch_species()}}
+\item{org_dataset}{Character. Dataset name of the species from
+\code{\link[=search_species]{search_species()}}, e.g. \code{"hsapiens_gene_ensembl"} (Human).}
+
+\item{species_id}{Deprecated. Species ID of pathdb 0.1.0, e.g. \code{96} for
+Human; use \code{org_dataset} instead (see "Species IDs" in
+\link{pathdb-deprecated}).}
 }
 \value{
-Data frame of pathway categories for given species
+A data frame with one column, \code{category}, sorted
+alphabetically. Common names are \code{GOBP}, \code{GOMF} and \code{GOCC} (Gene
+Ontology biological process, molecular function and cellular
+component) and \code{KEGG}; other names have a prefix such as \code{Curated.},
+\code{TF.Target.}, \code{miRNA.Target.} or \code{PPI.}.
 }
 \description{
-Retrieves pathway category options (e.g. KEGG, GOBP, etc.) for a given
-species. May take longer for well-documented species (i.e. Human)
+Lists the pathway categories of a species, such as \code{"KEGG"}, \code{"GOBP"}
+or \code{"Curated.Reactome"}. Use these names in the \code{category} argument of
+\code{\link[=get_pathways]{get_pathways()}} and \code{\link[=T2G_prep]{T2G_prep()}}. Names can differ between species and
+sources; STRING-db species, for example, use \code{"Reactome Pathways"}.
 }
 \examples{
 \dontshow{if (interactive() && curl::has_internet()) withAutoprint(\{ # examplesIf}
-# Get pathway categories for species 99 (Indian Cobra)
-categories <- path_categories(species_id = 99)
+# Dataset name of Human, from search_species("Human")
+org_dataset <- "hsapiens_gene_ensembl"
+
+# Pathway categories of Human
+categories <- path_categories(org_dataset = org_dataset)
 head(categories)
+
+# The categories table has the same names and the size of each category
+head(get_table(org_dataset, "categories"))
 \dontshow{\}) # examplesIf}
 }
+\seealso{
+Other pathways:
+\code{\link[=T2G_prep]{T2G_prep()}},
+\code{\link[=get_pathways]{get_pathways()}}
+}
+\concept{pathways}

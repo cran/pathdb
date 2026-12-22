@@ -2,47 +2,78 @@
 % Please edit documentation in R/get_pathways.R
 \name{get_pathways}
 \alias{get_pathways}
-\title{Get Species Pathways}
+\title{Get the Pathways of a Species or of Your Genes}
 \usage{
-get_pathways(species_id, genes = NULL, category = "GOBP")
+get_pathways(
+  org_dataset = NULL,
+  genes = NULL,
+  category = "GOBP",
+  keep_genes = FALSE,
+  species_id = NULL
+)
 }
 \arguments{
-\item{species_id}{Numeric. The ID of the desired species
-(e.g., from \code{srch_species}).}
+\item{org_dataset}{Character. Dataset name of the species from
+\code{\link[=search_species]{search_species()}}, e.g. \code{"hsapiens_gene_ensembl"} (Human).}
 
-\item{genes}{A vector or column of a data frame containing gene IDs of interest.
-If \code{NULL} (default), returns all pathways for the species.}
+\item{genes}{Character vector of gene IDs of any type supported by
+\code{\link[=convert_id]{convert_id()}}. If \code{NULL} (default), all pathways of the categories
+are returned.}
 
-\item{category}{Character. A vector or character constant of pathway
-categories/databases (e.g. KEGG, GOBP, GOCC, etc.). It is not recommended to
-use all categories, as some species have many, leading to performance issues}
+\item{category}{Character vector of pathway categories, e.g. \code{"GOBP"}
+(default), \code{"KEGG"} or \code{"GOCC"}. See \code{\link[=path_categories]{path_categories()}}.}
+
+\item{keep_genes}{Logical. Used only with \code{genes}. If \code{FALSE} (default),
+one row per pathway; if \code{TRUE}, one row per gene and pathway, with the
+gene in the column \code{gene}.}
+
+\item{species_id}{Deprecated. Species ID of pathdb 0.1.0, e.g. \code{96} for
+Human; use \code{org_dataset} instead (see "Species IDs" in
+\link{pathdb-deprecated}).}
 }
 \value{
-A data frame containing pathway information. If \code{genes} are provided,
-the data frame is filtered to include only pathways containing those genes
-and joined with gene mapping data.
+A data frame with one row per pathway (or per gene and
+pathway). An error is raised if no pathway is found.
+\describe{
+\item{gene}{Ensembl gene ID (only with \code{keep_genes = TRUE}).}
+\item{id, pathwayID}{Pathway ID (\code{id} without \code{genes}, \code{pathwayID}
+with \code{genes}).}
+\item{category}{Pathway category.}
+\item{name}{Full pathway name.}
+\item{description}{Readable pathway name.}
+\item{n}{Number of genes in the pathway.}
+\item{memo}{Web link or note.}
+\item{golevel}{GO level (GO categories only).}
+}
 }
 \description{
-Retrieves pathway information for a specific species and optionally filters
-for specific genes.
-}
-\details{
-The function first retrieves the \code{pathway} and \code{pathwayInfo} tables for the
-specified species. If a list of genes is provided, it converts the IDs to
-Ensembl IDs, matches them against the pathway map, and joins the results
-with pathway metadata.
+Gives the pathways of a species in one or more categories: all of them,
+or only those that contain the given genes. For gene sets to use in an
+enrichment analysis, use \code{\link[=T2G_prep]{T2G_prep()}}.
 }
 \examples{
 \dontshow{if (interactive() && curl::has_internet()) withAutoprint(\{ # examplesIf}
-# CAUTION: The human database is very large, running these examples require
-# the download of the human database.
+# Dataset name of Human, from search_species("Human")
+org_dataset <- "hsapiens_gene_ensembl"
 
-# Get GOBP pathways for our genes of interest
-path_info <- get_pathways(
-  species_id = 96,
-  genes = rownames(hypoxia_reads),
-  category = "GOBP"
-)
+# GO Biological Process pathways of the genes in hypoxia_reads
+path_info <- get_pathways(org_dataset = org_dataset,
+                          genes = rownames(hypoxia_reads),
+                          category = "GOBP")
 head(path_info)
+
+# All KEGG pathways of Human
+kegg <- get_pathways(org_dataset = org_dataset, category = "KEGG")
+
+# Which of these genes is in which KEGG pathway?
+get_pathways(org_dataset = org_dataset,
+             genes = c("TP53", "BRCA1", "EGFR"),
+             category = "KEGG", keep_genes = TRUE)
 \dontshow{\}) # examplesIf}
 }
+\seealso{
+Other pathways:
+\code{\link[=T2G_prep]{T2G_prep()}},
+\code{\link[=path_categories]{path_categories()}}
+}
+\concept{pathways}

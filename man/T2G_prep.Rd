@@ -2,40 +2,87 @@
 % Please edit documentation in R/T2G_prep.R
 \name{T2G_prep}
 \alias{T2G_prep}
-\title{TERM2GENE Data Prep for iDEP Database}
+\title{Make Gene Sets for Enrichment Analysis}
 \usage{
-T2G_prep(species_id = NULL, category = "GOBP", genes = NULL)
+T2G_prep(
+  org_dataset = NULL,
+  category = "GOBP",
+  genes = NULL,
+  term = c("description", "id"),
+  species_id = NULL
+)
 }
 \arguments{
-\item{species_id}{Numeric. The ID of a desired species from database, found
-using \code{srch_species()}}
+\item{org_dataset}{Character. Dataset name of the species from
+\code{\link[=search_species]{search_species()}}, e.g. \code{"hsapiens_gene_ensembl"} (Human).}
 
-\item{category}{Character. A vector or character constant of pathway
-categories/databases (e.g. KEGG, GOBP, GOCC, etc.). It is not recommended to
-use all categories, as some species have many, leading to performance issues}
+\item{category}{Character vector of pathway categories, e.g. \code{"GOBP"}
+(default), \code{"KEGG"} or \code{"GOCC"}. See \code{\link[=path_categories]{path_categories()}}. Many
+categories give very large gene sets.}
 
-\item{genes}{Character. A character vector of genes to add to query}
+\item{genes}{Character vector of gene IDs of any type: usually all genes
+measured in the experiment (the background), so that the gene sets
+contain only genes that could be detected. If \code{NULL} (default), all
+genes are used.}
+
+\item{term}{Character. The name of each gene set:
+\itemize{
+\item \code{"description"} (default): the pathway name. Pathways with the same
+name (e.g. in two categories) are merged.
+\item \code{"id"}: the pathway ID, which is unique. A third column,
+\code{description}, is added; use \code{t2g[, 1:2]} as \code{TERM2GENE} and
+\code{unique(t2g[, c(1, 3)])} as \code{TERM2NAME}.
+}}
+
+\item{species_id}{Deprecated. Species ID of pathdb 0.1.0, e.g. \code{96} for
+Human; use \code{org_dataset} instead (see "Species IDs" in
+\link{pathdb-deprecated}).}
 }
 \value{
-A data frame containing TERM2GENE Data (pathways to genes)
+A data frame with one row per gene and pathway, with the
+columns \code{description} (or \code{pathwayID} and \code{description} for
+\code{term = "id"}) and \code{gene} (Ensembl gene ID). \code{NULL} with a warning if
+no pathway is found.
 }
 \description{
-Prepares background genes for enrichment analysis functions in the
-format of TERM2GENE data, using pathway information from various databases.
-Requires ID for a species, and can filter for specific vector of genes.
+Makes gene sets (pathways and their genes) in the TERM2GENE format of
+clusterProfiler, for \code{\link[clusterProfiler:enricher]{clusterProfiler::enricher()}} and
+\code{\link[clusterProfiler:GSEA]{clusterProfiler::GSEA()}}.
 }
 \examples{
 \dontshow{if (interactive() && curl::has_internet()) withAutoprint(\{ # examplesIf}
-# CAUTION: The human database is very large, running these examples require
-# the download of the human database.
+# Uses the Human database (about 1.2 GB download the first time)
 
-# Prepare background genes mapping for Hypoxia dataset
-# Useful for pathway enrichment analysis of our data
-bg_genes <- T2G_prep(
-  species_id = 96,
-  category = "KEGG",
-  genes = rownames(hypoxia_deseq)
-)
-head(bg_genes)
+# Dataset name of Human, from search_species("Human")
+org_dataset <- "hsapiens_gene_ensembl"
+
+# KEGG gene sets of Human
+gene_sets <- T2G_prep(org_dataset = org_dataset, category = "KEGG")
+head(gene_sets)
+
+# Only the genes measured in hypoxia_reads (the background)
+gene_sets <- T2G_prep(org_dataset = org_dataset, category = "KEGG",
+                      genes = rownames(hypoxia_reads))
+
+# Pathway IDs as names: use t2g[, 1:2] as TERM2GENE and
+# unique(t2g[, c(1, 3)]) as TERM2NAME in clusterProfiler
+t2g <- T2G_prep(org_dataset = org_dataset, category = "KEGG", term = "id")
+head(t2g)
 \dontshow{\}) # examplesIf}
 }
+\seealso{
+\code{vignette("path-enrichment", package = "pathdb")} for the
+enrichment of a gene list, and the example of \code{\link[=get_DEG]{get_DEG()}} for the
+whole analysis of a data frame.
+
+Other pathways:
+\code{\link[=get_pathways]{get_pathways()}},
+\code{\link[=path_categories]{path_categories()}}
+
+Other enrichment:
+\code{\link[=convert_id]{convert_id()}},
+\code{\link[=get_DEG]{get_DEG()}},
+\code{\link[=process_data]{process_data()}}
+}
+\concept{enrichment}
+\concept{pathways}
